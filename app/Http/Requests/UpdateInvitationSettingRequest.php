@@ -42,6 +42,8 @@ class UpdateInvitationSettingRequest extends FormRequest
             'groom_portrait_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
 
             'living_room_image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'share_image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'share_description' => ['nullable', 'string', 'max:260'],
             'music_title' => ['nullable', 'string', 'max:120'],
             'music_file' => ['nullable', 'file', 'mimes:mp3,wav,ogg,m4a,aac', 'max:15360'],
 

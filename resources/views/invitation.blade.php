@@ -4,7 +4,31 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>The Wedding of {{ $invitation['couple']['short_title'] }} — Undangan Digital Storybook</title>
+    @php($ogTitle = 'The Wedding of '.$invitation['couple']['short_title'].($guestName ? ' — Undangan untuk '.$guestName : ''))
+    @php($ogDescription = $invitation['share']['description'])
+    @php($ogImage = $invitation['share']['image_url'])
+    <title>{{ $ogTitle }}</title>
+    <meta name="description" content="{{ $ogDescription }}">
+
+    {{-- Open Graph / WhatsApp / Facebook Link Preview --}}
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="The Wedding of {{ $invitation['couple']['short_title'] }}">
+    <meta property="og:url" content="{{ url()->full() }}">
+    <meta property="og:title" content="{{ $ogTitle }}">
+    <meta property="og:description" content="{{ $ogDescription }}">
+    <meta property="og:image" content="{{ $ogImage }}">
+    <meta property="og:image:url" content="{{ $ogImage }}">
+    <meta property="og:image:type" content="{{ $invitation['share']['image_mime'] }}">
+    <meta property="og:image:width" content="{{ $invitation['share']['image_width'] }}">
+    <meta property="og:image:height" content="{{ $invitation['share']['image_height'] }}">
+    <meta property="og:image:alt" content="The Wedding of {{ $invitation['couple']['short_title'] }}">
+    <link rel="image_src" href="{{ $ogImage }}">
+
+    {{-- Twitter / X Large Preview Card --}}
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $ogTitle }}">
+    <meta name="twitter:description" content="{{ $ogDescription }}">
+    <meta name="twitter:image" content="{{ $ogImage }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -289,6 +289,68 @@
                                     >
                                 </div>
                             </div>
+
+                            {{-- WhatsApp / Social Link Share Thumbnail (Open Graph) --}}
+                            <div class="sm:col-span-2 rounded-2xl border border-sage/35 bg-[#F4F8EF] p-3.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <label class="text-xs font-bold text-[#3F572B]">Thumbnail Preview Share WhatsApp (Open Graph)</label>
+                                        <p class="text-[11px] text-[#5B7346]">Gambar &amp; deskripsi yang muncul otomatis saat link undangan dibagikan di WhatsApp. Otomatis dikompres ke JPEG ringan agar selalu tampil di WA.</p>
+                                    </div>
+                                    @if ($setting->share_image_path)
+                                        <button
+                                            type="button"
+                                            data-reset-media="{{ route('admin.invitation.media.reset', 'share_image') }}"
+                                            data-reset-confirm="Hapus gambar share khusus dan gunakan foto galeri pertama sebagai thumbnail WA?"
+                                            class="cursor-pointer text-[11px] font-semibold text-crimson underline"
+                                        >
+                                            Reset ke Foto Galeri
+                                        </button>
+                                    @endif
+                                </div>
+
+                                <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[170px_1fr] sm:items-center">
+                                    {{-- Mini WhatsApp Link Preview Card Mockup --}}
+                                    <div class="overflow-hidden rounded-xl border border-sage/30 bg-white shadow-2xs">
+                                        <img
+                                            id="preview-share-image"
+                                            src="{{ $invitation['share']['image_url'] }}"
+                                            alt="Preview Thumbnail Share WhatsApp"
+                                            class="aspect-[1.91/1] w-full object-cover"
+                                        >
+                                        <div class="px-2.5 py-1.5">
+                                            <p class="truncate text-[11px] font-bold text-[#1F2C24]">The Wedding of {{ $invitation['couple']['short_title'] }}</p>
+                                            <p class="line-clamp-2 text-[10px] leading-snug text-[#5B6B60]">{{ $invitation['share']['description'] }}</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="space-y-2.5">
+                                        <div>
+                                            <label for="share_image_file" class="block text-[11px] font-semibold text-[#3F572B]">Unggah Foto Share Khusus (Opsional — disarankan Landscape 1200×630)</label>
+                                            <input
+                                                id="share_image_file"
+                                                type="file"
+                                                name="share_image_file"
+                                                accept="image/*"
+                                                data-preview-target="preview-share-image"
+                                                class="mt-1 block w-full text-xs text-rose-ink file:mr-2 file:cursor-pointer file:rounded-full file:border-0 file:bg-sage/20 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#3F572B] hover:file:bg-sage/30"
+                                            >
+                                        </div>
+                                        <div>
+                                            <label for="share_description" class="block text-[11px] font-semibold text-[#3F572B]">Deskripsi Singkat Preview WA (Opsional)</label>
+                                            <input
+                                                id="share_description"
+                                                name="share_description"
+                                                type="text"
+                                                maxlength="260"
+                                                value="{{ old('share_description', $setting->share_description) }}"
+                                                placeholder="Otomatis menampilkan tanggal & lokasi jika dikosongkan..."
+                                                class="mt-1 w-full rounded-xl border border-sage/35 bg-white px-3 py-1.5 text-xs focus:border-sage focus:outline-none"
+                                            >
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </section>
 
