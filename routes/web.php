@@ -23,6 +23,9 @@ Route::prefix('admin')->group(function () {
             Route::get('/', [InvitationManagementController::class, 'index'])->name('index');
             Route::put('/', [InvitationManagementController::class, 'update'])->name('update');
             Route::delete('/media/{slot}', [InvitationManagementController::class, 'resetMedia'])->name('media.reset');
+            Route::post('/guests', [InvitationManagementController::class, 'storeGuests'])->name('guests.store');
+            Route::patch('/guests/{guest}/toggle-sent', [InvitationManagementController::class, 'toggleGuestSent'])->name('guests.toggle-sent');
+            Route::delete('/guests/{guest}', [InvitationManagementController::class, 'destroyGuest'])->name('guests.destroy');
             Route::delete('/wishes/{wish}', [InvitationManagementController::class, 'destroyWish'])->name('wishes.destroy');
         });
 });

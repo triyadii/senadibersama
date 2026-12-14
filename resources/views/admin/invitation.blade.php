@@ -67,7 +67,7 @@
             <a href="#gift" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">4. Amplop Digital</a>
             <a href="#galeri" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">5. Galeri Foto</a>
             <a href="#musik" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">6. Musik Latar</a>
-            <a href="#tamu" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">7. Link Tamu WA</a>
+            <a href="#tamu" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">7. Daftar Tamu ({{ $guestStats['total'] }})</a>
             <a href="#rsvp" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">8. RSVP &amp; Ucapan ({{ $stats['total_wishes'] }})</a>
         </nav>
     </header>
@@ -635,29 +635,165 @@
                 </form>
 
                 {{-- =========================================================== --}}
-                {{-- SECTION 5: GENERATOR LINK TAMU UNDANGAN (?to=Nama+Tamu)     --}}
+                {{-- SECTION 7: DAFTAR NAMA TAMU TERSIMPAN & SALIN LINK          --}}
                 {{-- =========================================================== --}}
                 <section id="tamu" class="scroll-mt-28 rounded-3xl border border-crimson/12 bg-[#FAF5E6] p-5 shadow-xs sm:p-6">
-                    <div class="border-b border-crimson/10 pb-3">
-                        <p class="text-[11px] font-semibold tracking-widest text-gold-ink uppercase">Alat Bantu Kirim</p>
-                        <h2 class="text-lg font-bold text-crimson">Generator Link Tamu &amp; WhatsApp</h2>
-                        <p class="mt-0.5 text-xs text-rose-ink">Ketik nama tamu (bisa banyak sekaligus, 1 nama per baris) untuk membuat link personal otomatis.</p>
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-crimson/10 pb-3">
+                        <div>
+                            <p class="text-[11px] font-semibold tracking-widest text-gold-ink uppercase">Manajemen Tamu · Tersimpan di Database</p>
+                            <h2 class="text-lg font-bold text-crimson">Daftar Nama Tamu &amp; Link Undangan</h2>
+                            <p class="mt-0.5 text-xs text-rose-ink">Simpan nama tamu (bisa 1 nama atau banyak sekaligus, 1 nama per baris) lalu salin link personalnya kapan saja.</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[11px] font-semibold">
+                            <span class="rounded-full bg-crimson/10 px-2.5 py-1 text-crimson">Total: {{ $guestStats['total'] }}</span>
+                            <span class="rounded-full bg-sage/20 px-2.5 py-1 text-[#4D6438]">Terkirim: {{ $guestStats['sent'] }}</span>
+                            <span class="rounded-full bg-gold/20 px-2.5 py-1 text-[#8B6820]">Belum: {{ $guestStats['pending'] }}</span>
+                        </div>
                     </div>
 
-                    <div class="mt-4 space-y-3">
-                        <textarea
-                            id="guest-names-input"
-                            rows="3"
-                            placeholder="Contoh:&#10;Budi Santoso&#10;Rania &amp; Partner&#10;Keluarga Besar Bapak Ahmad"
-                            class="w-full rounded-2xl border border-crimson/20 bg-white px-3.5 py-2.5 text-sm focus:border-crimson focus:outline-none"
-                        ></textarea>
+                    {{-- Form Tambah & Simpan Nama Tamu --}}
+                    <form action="{{ route('admin.invitation.guests.store') }}" method="POST" class="mt-4 space-y-3 rounded-2xl border border-crimson/12 bg-white/75 p-4">
+                        @csrf
+                        <div>
+                            <label for="guest_names" class="block text-xs font-semibold text-[#5C343E]">Tambah Nama Tamu (1 nama per baris)</label>
+                            <textarea
+                                id="guest_names"
+                                name="guest_names"
+                                rows="3"
+                                required
+                                placeholder="Contoh:&#10;Budi Santoso&#10;Rania &amp; Partner&#10;Keluarga Besar Bapak Ahmad"
+                                class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3.5 py-2.5 text-sm focus:border-crimson focus:outline-none"
+                            >{{ old('guest_names') }}</textarea>
+                        </div>
 
-                        <div
-                            id="guest-links-output"
-                            data-base-url="{{ route('invitation.show') }}"
-                            data-couple-title="{{ $invitation['couple']['short_title'] }}"
-                            class="space-y-2"
-                        ></div>
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label for="guest_group_label" class="block text-xs font-semibold text-[#5C343E]">Grup / Kategori (Opsional)</label>
+                                <input
+                                    id="guest_group_label"
+                                    name="group_label"
+                                    type="text"
+                                    value="{{ old('group_label') }}"
+                                    placeholder="Keluarga / Teman Kantor / Sahabat"
+                                    class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3 py-2 text-sm focus:border-crimson focus:outline-none"
+                                >
+                            </div>
+                            <div>
+                                <label for="guest_phone" class="block text-xs font-semibold text-[#5C343E]">No. WhatsApp (Opsional — untuk 1 tamu)</label>
+                                <input
+                                    id="guest_phone"
+                                    name="phone"
+                                    type="text"
+                                    value="{{ old('phone') }}"
+                                    placeholder="081234567890"
+                                    class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3 py-2 text-sm focus:border-crimson focus:outline-none"
+                                >
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button
+                                type="submit"
+                                class="cursor-pointer rounded-full bg-crimson px-5 py-2 text-xs font-semibold text-paper shadow-xs transition hover:bg-crimson-soft"
+                            >
+                                + Simpan ke Daftar Tamu
+                            </button>
+                        </div>
+                    </form>
+
+                    {{-- Search Bar & Saved Guest List --}}
+                    @if ($guests->isNotEmpty())
+                        <div class="mt-4">
+                            <input
+                                id="guest-search-input"
+                                type="search"
+                                placeholder="Cari nama tamu atau grup..."
+                                class="w-full rounded-xl border border-crimson/20 bg-white px-3.5 py-2 text-sm focus:border-crimson focus:outline-none"
+                            >
+                        </div>
+                    @endif
+
+                    <div id="saved-guests-list" class="mt-3 space-y-2.5">
+                        @forelse ($guests as $guest)
+                            @php($guestUrl = $guest->invitationUrl())
+                            @php($waMessage = $guest->whatsAppMessage($invitation['couple']['short_title']))
+                            @php($waShareUrl = $guest->whatsAppShareUrl($invitation['couple']['short_title']))
+                            <div
+                                data-guest-card
+                                data-search-text="{{ strtolower($guest->name.' '.($guest->group_label ?? '')) }}"
+                                class="flex flex-col justify-between gap-3 rounded-2xl border border-crimson/12 bg-white/85 p-3.5 shadow-2xs"
+                            >
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-sm font-bold text-crimson">{{ $guest->name }}</span>
+                                            @if ($guest->group_label)
+                                                <span class="rounded-full bg-gold/18 px-2 py-0.5 text-[10px] font-semibold text-gold-ink">{{ $guest->group_label }}</span>
+                                            @endif
+                                            <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $guest->is_sent ? 'bg-sage/20 text-[#4D6438]' : 'bg-crimson/10 text-crimson' }}">
+                                                {{ $guest->is_sent ? 'Terkirim ✓' : 'Belum Dikirim' }}
+                                            </span>
+                                        </div>
+                                        <p class="mt-1 truncate text-xs text-rose-ink">{{ $guestUrl }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-1.5 border-t border-crimson/8 pt-2.5">
+                                    <button
+                                        type="button"
+                                        data-copy-value="{{ $guestUrl }}"
+                                        data-copy-default="🔗 Salin Link"
+                                        class="cursor-pointer rounded-full bg-crimson px-3.5 py-1.5 text-xs font-semibold text-paper shadow-2xs transition hover:bg-crimson-soft"
+                                    >
+                                        🔗 Salin Link
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        data-copy-value="{{ $waMessage }}"
+                                        data-copy-default="📋 Salin Teks WA"
+                                        class="cursor-pointer rounded-full border border-crimson/25 bg-white px-3 py-1.5 text-xs font-semibold text-crimson transition hover:bg-crimson/5"
+                                    >
+                                        📋 Salin Teks WA
+                                    </button>
+
+                                    <a
+                                        href="{{ $waShareUrl }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
+                                    >
+                                        WhatsApp ↗
+                                    </a>
+
+                                    <form action="{{ route('admin.invitation.guests.toggle-sent', $guest) }}" method="POST" class="inline">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button
+                                            type="submit"
+                                            class="cursor-pointer rounded-full border border-sage/40 bg-[#F3F7EE] px-3 py-1.5 text-xs font-semibold text-[#4D6438] transition hover:bg-sage/25"
+                                        >
+                                            {{ $guest->is_sent ? 'Batal Terkirim' : 'Tandai Terkirim' }}
+                                        </button>
+                                    </form>
+
+                                    <form action="{{ route('admin.invitation.guests.destroy', $guest) }}" method="POST" class="ml-auto inline" onsubmit="return confirm('Hapus {{ addslashes($guest->name) }} dari daftar tamu?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button
+                                            type="submit"
+                                            class="cursor-pointer rounded-full border border-crimson/20 px-2.5 py-1.5 text-xs font-semibold text-crimson transition hover:bg-crimson hover:text-paper"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        @empty
+                            <p class="rounded-2xl border border-dashed border-crimson/20 bg-white/55 p-5 text-center text-xs text-rose-ink">
+                                Belum ada nama tamu yang tersimpan. Tambahkan nama tamu di form atas untuk membuat &amp; menyalin link undangannya.
+                            </p>
+                        @endforelse
                     </div>
                 </section>
 
@@ -972,53 +1108,46 @@
                 bindRemoveHandlers();
             });
 
-            // Guest Link & WhatsApp Message Generator
-            const guestInput = document.getElementById('guest-names-input');
-            const guestOutput = document.getElementById('guest-links-output');
-
-            const renderGuestLinks = () => {
-                if (!guestInput || !guestOutput) return;
-                const baseUrl = guestOutput.dataset.baseUrl || window.location.origin;
-                const coupleTitle = guestOutput.dataset.coupleTitle || 'Pengantin';
-                const names = guestInput.value
-                    .split('\n')
-                    .map((n) => n.trim())
-                    .filter((n) => n.length > 0);
-
-                guestOutput.innerHTML = '';
-                names.forEach((name) => {
-                    const url = `${baseUrl}?to=${encodeURIComponent(name)}`;
-                    const waText = `Assalamu'alaikum Wr. Wb.\nKepada Yth. ${name},\n\nTanpa mengurangi rasa hormat, perkenankan kami mengundang Bapak/Ibu/Saudara/i untuk menghadiri acara pernikahan ${coupleTitle}.\n\nBuka undangan digital kami di:\n${url}\n\nMerupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu. Terima kasih ♡`;
-                    const waUrl = `https://wa.me/?text=${encodeURIComponent(waText)}`;
-
-                    const item = document.createElement('div');
-                    item.className = 'flex flex-col justify-between gap-2 rounded-2xl border border-crimson/12 bg-white/80 p-3 sm:flex-row sm:items-center';
-                    item.innerHTML = `
-                        <div class="min-w-0 flex-1">
-                            <p class="text-sm font-bold text-crimson"></p>
-                            <p class="truncate text-xs text-rose-ink"></p>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-1.5">
-                            <button type="button" class="btn-copy-link cursor-pointer rounded-full border border-crimson/25 px-3 py-1 text-xs font-semibold text-crimson hover:bg-crimson hover:text-paper">Salin Link</button>
-                            <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="rounded-full bg-[#25D366] px-3 py-1 text-xs font-semibold text-white hover:opacity-90">WhatsApp ↗</a>
-                        </div>
-                    `;
-                    item.querySelector('p.font-bold').textContent = name;
-                    item.querySelector('p.truncate').textContent = url;
-                    const copyBtn = item.querySelector('.btn-copy-link');
-                    copyBtn.addEventListener('click', async () => {
-                        try {
-                            await navigator.clipboard.writeText(url);
-                            copyBtn.textContent = 'Tersalin ✓';
-                            setTimeout(() => { copyBtn.textContent = 'Salin Link'; }, 1600);
-                        } catch {
-                            copyBtn.textContent = 'Gagal salin';
-                        }
-                    });
-                    guestOutput.appendChild(item);
-                });
+            // Saved Guest List: 1-Click Copy Link / WA Text + Live Filter
+            const copyFallback = (value) => {
+                const temp = document.createElement('textarea');
+                temp.value = value;
+                temp.style.position = 'fixed';
+                temp.style.opacity = '0';
+                document.body.appendChild(temp);
+                temp.select();
+                document.execCommand('copy');
+                temp.remove();
             };
-            guestInput?.addEventListener('input', renderGuestLinks);
+
+            document.querySelectorAll('[data-copy-value]').forEach((btn) => {
+                btn.addEventListener('click', async () => {
+                    const value = btn.dataset.copyValue || '';
+                    const defaultLabel = btn.dataset.copyDefault || btn.textContent;
+                    try {
+                        if (navigator.clipboard && window.isSecureContext) {
+                            await navigator.clipboard.writeText(value);
+                        } else {
+                            copyFallback(value);
+                        }
+                        btn.textContent = '✓ Tersalin!';
+                        setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+                    } catch {
+                        copyFallback(value);
+                        btn.textContent = '✓ Tersalin!';
+                        setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+                    }
+                });
+            });
+
+            const guestSearchInput = document.getElementById('guest-search-input');
+            guestSearchInput?.addEventListener('input', () => {
+                const query = guestSearchInput.value.trim().toLowerCase();
+                document.querySelectorAll('[data-guest-card]').forEach((card) => {
+                    const hay = card.dataset.searchText || '';
+                    card.classList.toggle('hidden', query !== '' && !hay.includes(query));
+                });
+            });
 
             // Reload Live Preview iframe
             document.getElementById('btn-reload-preview')?.addEventListener('click', () => {

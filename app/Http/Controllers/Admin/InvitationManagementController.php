@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreWeddingGuestsRequest;
 use App\Http\Requests\UpdateInvitationSettingRequest;
 use App\Models\InvitationSetting;
+use App\Models\WeddingGuest;
 use App\Models\WeddingWish;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +21,7 @@ class InvitationManagementController extends Controller
     {
         $setting = InvitationSetting::current();
         $wishes = WeddingWish::query()->latest()->get();
+        $guests = WeddingGuest::query()->latest()->get();
 
         $stats = [
             'total_wishes' => $wishes->count(),
@@ -28,11 +31,19 @@ class InvitationManagementController extends Controller
             'declined_count' => $wishes->where('attendance', 'berhalangan')->count(),
         ];
 
+        $guestStats = [
+            'total' => $guests->count(),
+            'sent' => $guests->where('is_sent', true)->count(),
+            'pending' => $guests->where('is_sent', false)->count(),
+        ];
+
         return view('admin.invitation', [
             'setting' => $setting,
             'invitation' => $setting->toInvitationArray(),
             'gallerySlots' => $setting->normalizedGallery(),
             'frameOptions' => InvitationSetting::galleryFrameOptions(),
+            'guests' => $guests,
+            'guestStats' => $guestStats,
             'wishes' => $wishes,
             'stats' => $stats,
         ]);
@@ -256,6 +267,81 @@ class InvitationManagementController extends Controller
         return redirect()
             ->route('admin.invitation.index')
             ->with('status', $slot === 'music' ? 'Lagu kustom dihapus dan dikembalikan ke kotak musik bawaan.' : 'Gambar berhasil dikembalikan ke ilustrasi bawaan.');
+    }
+
+    /**
+     * Save one or multiple guest names (1 per line) into the persistent guest list.
+     */
+    public function storeGuests(StoreWeddingGuestsRequest $request): RedirectResponse
+    {
+        $validated = $request->validated();
+        $groupLabel = isset($validated['group_label']) && trim((string) $validated['group_label']) !== ''
+            ? trim((string) $validated['group_label'])
+            : null;
+        $phone = isset($validated['phone']) && trim((string) $validated['phone']) !== ''
+            ? trim((string) $validated['phone'])
+            : null;
+
+        $lines = preg_split('/\r\n|\r|\n/', (string) $validated['guest_names']) ?: [];
+        $names = array_values(array_unique(array_filter(array_map(
+            static fn (string $line): string => mb_substr(trim($line), 0, 120),
+            $lines,
+        ), static fn (string $name): bool => $name !== '')));
+
+        $addedCount = 0;
+        $singleGuest = count($names) === 1;
+
+        foreach ($names as $name) {
+            $exists = WeddingGuest::query()->where('name', $name)->exists();
+
+            if ($exists) {
+                continue;
+            }
+
+            WeddingGuest::query()->create([
+                'name' => $name,
+                'group_label' => $groupLabel,
+                'phone' => $singleGuest ? $phone : null,
+                'is_sent' => false,
+            ]);
+
+            $addedCount++;
+        }
+
+        $message = $addedCount > 0
+            ? "{$addedCount} nama tamu berhasil disimpan ke daftar undangan!"
+            : 'Semua nama tamu tersebut sudah ada di daftar.';
+
+        return redirect()
+            ->route('admin.invitation.index', ['#tamu'])
+            ->with('status', $message);
+    }
+
+    /**
+     * Toggle whether a guest's invitation link has been sent.
+     */
+    public function toggleGuestSent(WeddingGuest $guest): RedirectResponse
+    {
+        $guest->update(['is_sent' => ! $guest->is_sent]);
+
+        return redirect()
+            ->route('admin.invitation.index', ['#tamu'])
+            ->with('status', $guest->is_sent
+                ? "Undangan untuk {$guest->name} ditandai sudah terkirim."
+                : "Undangan untuk {$guest->name} ditandai belum terkirim.");
+    }
+
+    /**
+     * Delete a guest from the saved guest list.
+     */
+    public function destroyGuest(WeddingGuest $guest): RedirectResponse
+    {
+        $guestName = $guest->name;
+        $guest->delete();
+
+        return redirect()
+            ->route('admin.invitation.index', ['#tamu'])
+            ->with('status', "Tamu {$guestName} berhasil dihapus dari daftar.");
     }
 
     /**
