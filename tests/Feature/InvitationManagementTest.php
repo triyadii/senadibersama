@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\EnsureAdminAuthenticated;
 use App\Models\InvitationSetting;
 use App\Models\WeddingWish;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,6 +13,21 @@ use Tests\TestCase;
 class InvitationManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'invitation.admin_username' => 'admin',
+            'invitation.admin_password' => 'test-secret-pass',
+            'invitation.admin_access_token' => 'test-static-token',
+        ]);
+
+        $this->withSession([
+            EnsureAdminAuthenticated::SESSION_KEY => EnsureAdminAuthenticated::currentSignature(),
+        ]);
+    }
 
     public function test_admin_dashboard_loads_with_invitation_settings_and_rsvp_stats(): void
     {

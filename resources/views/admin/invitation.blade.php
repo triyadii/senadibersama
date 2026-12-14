@@ -47,6 +47,15 @@
                 >
                     <span>Simpan Perubahan</span>
                 </button>
+                <form action="{{ route('admin.logout') }}" method="POST" class="inline">
+                    @csrf
+                    <button
+                        type="submit"
+                        class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-crimson/20 bg-white/80 px-3.5 py-2 text-xs font-semibold text-rose-ink transition hover:border-crimson hover:text-crimson"
+                    >
+                        Keluar
+                    </button>
+                </form>
             </div>
         </div>
 
