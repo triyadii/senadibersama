@@ -54,6 +54,8 @@ class InvitationSetting extends Model
         'closing_line_1',
         'closing_line_2',
         'whatsapp_template',
+        'share_image_path',
+        'share_description',
     ];
 
     /**
@@ -126,6 +128,8 @@ class InvitationSetting extends Model
             'closing_line_1' => "We'll see you",
             'closing_line_2' => 'at our wedding!',
             'whatsapp_template' => null,
+            'share_image_path' => null,
+            'share_description' => null,
         ];
     }
 
@@ -473,6 +477,74 @@ class InvitationSetting extends Model
     }
 
     /**
+     * Resolve Open Graph / WhatsApp link preview image URL, dimensions, and MIME type.
+     *
+     * @param  list<array<string, mixed>>  $gallery
+     * @return array{image_url: string, image_width: int, image_height: int, image_mime: string, is_custom: bool, description: string}
+     */
+    private function resolveShareMetadata(array $gallery, Carbon $eventDate): array
+    {
+        $isCustom = $this->share_image_path !== null && trim($this->share_image_path) !== '';
+        $storedPath = $isCustom ? trim((string) $this->share_image_path) : null;
+        $fallbackAsset = 'images/invitation/gallery-couple-main.jpg';
+
+        if (! $isCustom && isset($gallery[0])) {
+            if (! empty($gallery[0]['image_path'])) {
+                $storedPath = (string) $gallery[0]['image_path'];
+            } elseif (! empty($gallery[0]['default_asset'])) {
+                $fallbackAsset = (string) $gallery[0]['default_asset'];
+            }
+        }
+
+        $imageUrl = self::resolveMediaUrl($storedPath, $fallbackAsset);
+        $absolutePath = null;
+
+        if ($storedPath !== null && ! str_starts_with($storedPath, 'http://') && ! str_starts_with($storedPath, 'https://')) {
+            $candidate = Storage::disk('public')->path(ltrim($storedPath, '/'));
+            if (is_file($candidate)) {
+                $absolutePath = $candidate;
+            }
+        }
+
+        if ($absolutePath === null) {
+            $candidate = public_path(ltrim($fallbackAsset, '/'));
+            if (is_file($candidate)) {
+                $absolutePath = $candidate;
+            }
+        }
+
+        $width = 1200;
+        $height = 630;
+        $mime = 'image/jpeg';
+
+        if ($absolutePath !== null) {
+            $info = @getimagesize($absolutePath);
+            if (is_array($info) && ! empty($info[0]) && ! empty($info[1])) {
+                $width = (int) $info[0];
+                $height = (int) $info[1];
+                $mime = is_string($info['mime'] ?? null) ? $info['mime'] : 'image/jpeg';
+            }
+        }
+
+        $defaultDescription = $eventDate->format('d F Y').' · '.$this->venue_name
+            .' — Dengan penuh rasa syukur kami mengundang Anda menghadiri hari bahagia '
+            .$this->bride_nickname.' & '.$this->groom_nickname.'.';
+
+        $description = $this->share_description !== null && trim($this->share_description) !== ''
+            ? trim($this->share_description)
+            : $defaultDescription;
+
+        return [
+            'image_url' => $imageUrl,
+            'image_width' => $width,
+            'image_height' => $height,
+            'image_mime' => $mime,
+            'is_custom' => $isCustom,
+            'description' => $description,
+        ];
+    }
+
+    /**
      * Build the structured payload expected by the public storybook Blade view.
      *
      * @return array<string, mixed>
@@ -499,6 +571,7 @@ class InvitationSetting extends Model
             : '16:00';
 
         $gifts = is_array($this->gifts) ? array_values($this->gifts) : [];
+        $gallery = $this->normalizedGallery();
 
         return [
             'couple' => [
@@ -544,7 +617,8 @@ class InvitationSetting extends Model
             ],
             'gift_message' => $this->gift_message,
             'gifts' => $gifts,
-            'gallery' => $this->normalizedGallery(),
+            'gallery' => $gallery,
+            'share' => $this->resolveShareMetadata($gallery, $eventDate),
             'love_story' => [
                 'title' => $this->love_story_title !== null && trim($this->love_story_title) !== ''
                     ? trim($this->love_story_title)

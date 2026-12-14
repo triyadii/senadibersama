@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 class InvitationManagementController extends Controller
@@ -98,6 +99,9 @@ class InvitationManagementController extends Controller
             'love_story_text' => isset($validated['love_story_text']) && trim((string) $validated['love_story_text']) !== ''
                 ? trim((string) $validated['love_story_text'])
                 : null,
+            'share_description' => isset($validated['share_description']) && trim((string) $validated['share_description']) !== ''
+                ? trim((string) $validated['share_description'])
+                : null,
         ];
 
         // Handle optional single-image uploads (bride portrait, groom portrait, living room)
@@ -114,6 +118,11 @@ class InvitationManagementController extends Controller
         if ($request->hasFile('living_room_image_file')) {
             $this->deleteStoredUpload($setting->living_room_image_path);
             $attributes['living_room_image_path'] = $request->file('living_room_image_file')->store('invitation/uploads', 'public');
+        }
+
+        if ($request->hasFile('share_image_file')) {
+            $this->deleteStoredUpload($setting->share_image_path);
+            $attributes['share_image_path'] = $this->storeOptimizedShareImage($request->file('share_image_file'));
         }
 
         if ($request->hasFile('music_file')) {
@@ -240,6 +249,9 @@ class InvitationManagementController extends Controller
         } elseif ($slot === 'living_room') {
             $this->deleteStoredUpload($setting->living_room_image_path);
             $setting->update(['living_room_image_path' => null]);
+        } elseif ($slot === 'share_image') {
+            $this->deleteStoredUpload($setting->share_image_path);
+            $setting->update(['share_image_path' => null]);
         } elseif ($slot === 'music') {
             $this->deleteStoredUpload($setting->music_path);
             $setting->update([
@@ -556,6 +568,49 @@ class InvitationManagementController extends Controller
         return redirect()
             ->route('admin.invitation.index', ['#rsvp'])
             ->with('status', 'Ucapan tamu berhasil dihapus.');
+    }
+
+    /**
+     * Store a WhatsApp-friendly JPEG thumbnail (max 1200px wide, compressed for fast link previews).
+     */
+    private function storeOptimizedShareImage(UploadedFile $file): string
+    {
+        if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
+            $raw = @file_get_contents($file->getRealPath());
+            $source = $raw !== false ? @imagecreatefromstring($raw) : false;
+
+            if ($source !== false) {
+                $origW = imagesx($source);
+                $origH = imagesy($source);
+                $maxDim = 1200;
+
+                if ($origW > $maxDim || $origH > $maxDim) {
+                    $scale = min($maxDim / $origW, $maxDim / $origH);
+                    $targetW = max(1, (int) round($origW * $scale));
+                    $targetH = max(1, (int) round($origH * $scale));
+                    $canvas = imagecreatetruecolor($targetW, $targetH);
+                    $white = imagecolorallocate($canvas, 250, 245, 230);
+                    imagefill($canvas, 0, 0, $white);
+                    imagecopyresampled($canvas, $source, 0, 0, 0, 0, $targetW, $targetH, $origW, $origH);
+                    imagedestroy($source);
+                    $source = $canvas;
+                }
+
+                ob_start();
+                imagejpeg($source, null, 82);
+                $jpegBytes = (string) ob_get_clean();
+                imagedestroy($source);
+
+                if ($jpegBytes !== '') {
+                    $path = 'invitation/uploads/share-'.uniqid().'.jpg';
+                    Storage::disk('public')->put($path, $jpegBytes);
+
+                    return $path;
+                }
+            }
+        }
+
+        return $file->store('invitation/uploads', 'public');
     }
 
     /**

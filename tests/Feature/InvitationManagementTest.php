@@ -297,6 +297,41 @@ class InvitationManagementTest extends TestCase
         Storage::disk('public')->assertMissing($removedPath4);
     }
 
+    public function test_whatsapp_open_graph_metadata_and_custom_share_thumbnail(): void
+    {
+        Storage::fake('public');
+
+        $payload = array_merge(InvitationSetting::defaultAttributes(), [
+            'event_date' => '2026-06-21',
+            'share_description' => 'Undangan resmi pernikahan Sena & Adi di Surabaya.',
+            'share_image_file' => UploadedFile::fake()->image('wa-cover.jpg', 1400, 735),
+        ]);
+
+        $this->put(route('admin.invitation.update'), $payload)
+            ->assertRedirect(route('admin.invitation.index'));
+
+        $setting = InvitationSetting::current()->fresh();
+        $this->assertNotNull($setting->share_image_path);
+        Storage::disk('public')->assertExists($setting->share_image_path);
+
+        $publicResponse = $this->get(route('invitation.show', ['to' => 'Budi Santoso']));
+        $publicResponse->assertOk();
+        $publicResponse->assertSee('property="og:title" content="The Wedding of Sena &amp; Adi — Undangan untuk Budi Santoso"', false);
+        $publicResponse->assertSee('property="og:description" content="Undangan resmi pernikahan Sena &amp; Adi di Surabaya."', false);
+        $publicResponse->assertSee('property="og:image" content="', false);
+        $publicResponse->assertSee('property="og:image:type" content="image/jpeg"', false);
+        $publicResponse->assertSee('property="og:image:width" content="1200"', false);
+        $publicResponse->assertSee('name="twitter:card" content="summary_large_image"', false);
+
+        $oldSharePath = $setting->share_image_path;
+
+        $this->delete(route('admin.invitation.media.reset', 'share_image'))
+            ->assertRedirect(route('admin.invitation.index'));
+
+        $this->assertNull(InvitationSetting::current()->fresh()->share_image_path);
+        Storage::disk('public')->assertMissing($oldSharePath);
+    }
+
     public function test_admin_can_delete_guest_wish(): void
     {
         $wish = WeddingWish::factory()->create([
