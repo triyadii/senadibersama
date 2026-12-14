@@ -53,6 +53,7 @@ class InvitationSetting extends Model
         'gallery',
         'closing_line_1',
         'closing_line_2',
+        'whatsapp_template',
     ];
 
     /**
@@ -124,6 +125,7 @@ class InvitationSetting extends Model
             'gallery' => self::defaultGallerySlots(),
             'closing_line_1' => "We'll see you",
             'closing_line_2' => 'at our wedding!',
+            'whatsapp_template' => null,
         ];
     }
 
@@ -456,6 +458,18 @@ class InvitationSetting extends Model
         }
 
         return 'square';
+    }
+
+    /**
+     * Return the active WhatsApp template, falling back to the built-in default when empty.
+     */
+    public function effectiveWhatsAppTemplate(): string
+    {
+        if ($this->whatsapp_template !== null && trim($this->whatsapp_template) !== '') {
+            return trim($this->whatsapp_template);
+        }
+
+        return WeddingGuest::defaultWhatsAppTemplate();
     }
 
     /**

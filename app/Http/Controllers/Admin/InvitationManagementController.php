@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ImportWeddingGuestsRequest;
 use App\Http\Requests\StoreWeddingGuestsRequest;
 use App\Http\Requests\UpdateInvitationSettingRequest;
 use App\Models\InvitationSetting;
 use App\Models\WeddingGuest;
 use App\Models\WeddingWish;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 
 class InvitationManagementController extends Controller
@@ -43,7 +47,9 @@ class InvitationManagementController extends Controller
             'gallerySlots' => $setting->normalizedGallery(),
             'frameOptions' => InvitationSetting::galleryFrameOptions(),
             'guests' => $guests,
+            'guestsPayload' => $guests->map(fn (WeddingGuest $g): array => $g->toAdminPayload($setting))->values()->all(),
             'guestStats' => $guestStats,
+            'defaultWhatsAppTemplate' => WeddingGuest::defaultWhatsAppTemplate(),
             'wishes' => $wishes,
             'stats' => $stats,
         ]);
@@ -272,7 +278,7 @@ class InvitationManagementController extends Controller
     /**
      * Save one or multiple guest names (1 per line) into the persistent guest list.
      */
-    public function storeGuests(StoreWeddingGuestsRequest $request): RedirectResponse
+    public function storeGuests(StoreWeddingGuestsRequest $request): JsonResponse|RedirectResponse
     {
         $validated = $request->validated();
         $groupLabel = isset($validated['group_label']) && trim((string) $validated['group_label']) !== ''
@@ -292,9 +298,7 @@ class InvitationManagementController extends Controller
         $singleGuest = count($names) === 1;
 
         foreach ($names as $name) {
-            $exists = WeddingGuest::query()->where('name', $name)->exists();
-
-            if ($exists) {
+            if (WeddingGuest::query()->where('name', $name)->exists()) {
                 continue;
             }
 
@@ -312,6 +316,141 @@ class InvitationManagementController extends Controller
             ? "{$addedCount} nama tamu berhasil disimpan ke daftar undangan!"
             : 'Semua nama tamu tersebut sudah ada di daftar.';
 
+        if ($request->expectsJson()) {
+            return response()->json($this->guestCollectionPayload($message, $addedCount));
+        }
+
+        return redirect()
+            ->route('admin.invitation.index', ['#tamu'])
+            ->with('status', $message);
+    }
+
+    /**
+     * Download a ready-to-use CSV template for importing wedding guests.
+     */
+    public function downloadGuestTemplate(): Response
+    {
+        $rows = [
+            ['nama', 'grup', 'no_wa'],
+            ['Budi Santoso', 'Teman Kantor', '081234567890'],
+            ['Keluarga Besar Bapak Ahmad', 'Keluarga', ''],
+            ['Rania & Partner', 'Sahabat', '081398765432'],
+        ];
+
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, "\xEF\xBB\xBF");
+
+        foreach ($rows as $row) {
+            fputcsv($stream, $row);
+        }
+
+        rewind($stream);
+        $csv = (string) stream_get_contents($stream);
+        fclose($stream);
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="template-daftar-tamu.csv"',
+        ]);
+    }
+
+    /**
+     * Import wedding guests from a CSV or TXT file (supports comma or semicolon delimiters).
+     */
+    public function importGuests(ImportWeddingGuestsRequest $request): JsonResponse|RedirectResponse
+    {
+        $file = $request->file('import_file');
+        $rawContent = (string) file_get_contents($file->getRealPath());
+        $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent) ?? $rawContent;
+        $lines = preg_split('/\r\n|\r|\n/', $rawContent) ?: [];
+
+        $addedCount = 0;
+        $skippedCount = 0;
+
+        foreach ($lines as $lineIndex => $line) {
+            $trimmedLine = trim($line);
+
+            if ($trimmedLine === '') {
+                continue;
+            }
+
+            $delimiter = substr_count($trimmedLine, ';') > substr_count($trimmedLine, ',') ? ';' : ',';
+            $columns = str_getcsv($trimmedLine, $delimiter);
+
+            $name = mb_substr(trim((string) ($columns[0] ?? '')), 0, 120);
+            $group = mb_substr(trim((string) ($columns[1] ?? '')), 0, 60);
+            $phone = mb_substr(trim((string) ($columns[2] ?? '')), 0, 30);
+
+            if ($lineIndex === 0 && in_array(strtolower($name), ['nama', 'name', 'nama tamu', 'guest_name'], true)) {
+                continue;
+            }
+
+            if ($name === '') {
+                continue;
+            }
+
+            if (WeddingGuest::query()->where('name', $name)->exists()) {
+                $skippedCount++;
+
+                continue;
+            }
+
+            WeddingGuest::query()->create([
+                'name' => $name,
+                'group_label' => $group !== '' ? $group : null,
+                'phone' => $phone !== '' ? $phone : null,
+                'is_sent' => false,
+            ]);
+
+            $addedCount++;
+        }
+
+        $message = $addedCount > 0
+            ? "Import berhasil! {$addedCount} tamu ditambahkan".($skippedCount > 0 ? " ({$skippedCount} duplikat dilewati)." : '.')
+            : ($skippedCount > 0 ? "Semua {$skippedCount} tamu di file sudah ada di daftar." : 'Tidak ada baris nama tamu yang ditemukan di file.');
+
+        if ($request->expectsJson()) {
+            return response()->json($this->guestCollectionPayload($message, $addedCount, $skippedCount));
+        }
+
+        return redirect()
+            ->route('admin.invitation.index', ['#tamu'])
+            ->with('status', $message);
+    }
+
+    /**
+     * Save or reset the dynamic WhatsApp invitation message template.
+     */
+    public function updateWhatsAppTemplate(Request $request): JsonResponse|RedirectResponse
+    {
+        $validated = $request->validate([
+            'whatsapp_template' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'whatsapp_template.max' => 'Template pesan WhatsApp maksimal 2.000 karakter.',
+        ]);
+
+        $setting = InvitationSetting::current();
+        $cleanTemplate = isset($validated['whatsapp_template']) && trim((string) $validated['whatsapp_template']) !== ''
+            ? trim((string) $validated['whatsapp_template'])
+            : null;
+
+        $setting->update(['whatsapp_template' => $cleanTemplate]);
+
+        $message = $cleanTemplate !== null
+            ? 'Template pesan WhatsApp kustom berhasil disimpan!'
+            : 'Template dikosongkan — menggunakan template pesan WhatsApp bawaan.';
+
+        if ($request->expectsJson()) {
+            return response()->json(array_merge(
+                $this->guestCollectionPayload($message),
+                [
+                    'whatsapp_template' => $setting->whatsapp_template ?? '',
+                    'effective_template' => $setting->effectiveWhatsAppTemplate(),
+                    'is_custom_template' => $cleanTemplate !== null,
+                ],
+            ));
+        }
+
         return redirect()
             ->route('admin.invitation.index', ['#tamu'])
             ->with('status', $message);
@@ -320,28 +459,91 @@ class InvitationManagementController extends Controller
     /**
      * Toggle whether a guest's invitation link has been sent.
      */
-    public function toggleGuestSent(WeddingGuest $guest): RedirectResponse
+    public function toggleGuestSent(Request $request, WeddingGuest $guest): JsonResponse|RedirectResponse
     {
         $guest->update(['is_sent' => ! $guest->is_sent]);
 
+        $message = $guest->is_sent
+            ? "Undangan untuk {$guest->name} ditandai sudah terkirim."
+            : "Undangan untuk {$guest->name} ditandai belum terkirim.";
+
+        if ($request->expectsJson()) {
+            $setting = InvitationSetting::current();
+
+            return response()->json([
+                'message' => $message,
+                'guest' => $guest->toAdminPayload($setting),
+                'stats' => $this->guestStats(),
+            ]);
+        }
+
         return redirect()
             ->route('admin.invitation.index', ['#tamu'])
-            ->with('status', $guest->is_sent
-                ? "Undangan untuk {$guest->name} ditandai sudah terkirim."
-                : "Undangan untuk {$guest->name} ditandai belum terkirim.");
+            ->with('status', $message);
     }
 
     /**
      * Delete a guest from the saved guest list.
      */
-    public function destroyGuest(WeddingGuest $guest): RedirectResponse
+    public function destroyGuest(Request $request, WeddingGuest $guest): JsonResponse|RedirectResponse
     {
         $guestName = $guest->name;
+        $deletedId = $guest->id;
         $guest->delete();
+
+        $message = "Tamu {$guestName} berhasil dihapus dari daftar.";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'deleted_id' => $deletedId,
+                'stats' => $this->guestStats(),
+            ]);
+        }
 
         return redirect()
             ->route('admin.invitation.index', ['#tamu'])
-            ->with('status', "Tamu {$guestName} berhasil dihapus dari daftar.");
+            ->with('status', $message);
+    }
+
+    /**
+     * Build a consistent JSON response containing all guests and live summary counters.
+     *
+     * @return array<string, mixed>
+     */
+    private function guestCollectionPayload(string $message, int $addedCount = 0, int $skippedCount = 0): array
+    {
+        $setting = InvitationSetting::current();
+        $guests = WeddingGuest::query()->latest()->get();
+
+        return [
+            'message' => $message,
+            'added_count' => $addedCount,
+            'skipped_count' => $skippedCount,
+            'stats' => [
+                'total' => $guests->count(),
+                'sent' => $guests->where('is_sent', true)->count(),
+                'pending' => $guests->where('is_sent', false)->count(),
+            ],
+            'guests' => $guests->map(fn (WeddingGuest $g): array => $g->toAdminPayload($setting))->values()->all(),
+        ];
+    }
+
+    /**
+     * Compute guest summary counters.
+     *
+     * @return array{total: int, sent: int, pending: int}
+     */
+    private function guestStats(): array
+    {
+        $total = WeddingGuest::query()->count();
+        $sent = WeddingGuest::query()->where('is_sent', true)->count();
+
+        return [
+            'total' => $total,
+            'sent' => $sent,
+            'pending' => $total - $sent,
+        ];
     }
 
     /**

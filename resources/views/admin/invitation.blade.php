@@ -67,7 +67,7 @@
             <a href="#gift" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">4. Amplop Digital</a>
             <a href="#galeri" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">5. Galeri Foto</a>
             <a href="#musik" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">6. Musik Latar</a>
-            <a href="#tamu" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">7. Daftar Tamu ({{ $guestStats['total'] }})</a>
+            <a href="#tamu" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">7. Daftar Tamu (<span id="nav-guest-count">{{ $guestStats['total'] }}</span>)</a>
             <a href="#rsvp" class="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-crimson ring-1 ring-crimson/15 transition hover:bg-crimson hover:text-paper">8. RSVP &amp; Ucapan ({{ $stats['total_wishes'] }})</a>
         </nav>
     </header>
@@ -635,166 +635,172 @@
                 </form>
 
                 {{-- =========================================================== --}}
-                {{-- SECTION 7: DAFTAR NAMA TAMU TERSIMPAN & SALIN LINK          --}}
+                {{-- SECTION 7: DAFTAR NAMA TAMU (AJAX, IMPORT CSV & WA TEMPLATE)--}}
                 {{-- =========================================================== --}}
                 <section id="tamu" class="scroll-mt-28 rounded-3xl border border-crimson/12 bg-[#FAF5E6] p-5 shadow-xs sm:p-6">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-crimson/10 pb-3">
                         <div>
-                            <p class="text-[11px] font-semibold tracking-widest text-gold-ink uppercase">Manajemen Tamu · Tersimpan di Database</p>
-                            <h2 class="text-lg font-bold text-crimson">Daftar Nama Tamu &amp; Link Undangan</h2>
-                            <p class="mt-0.5 text-xs text-rose-ink">Simpan nama tamu (bisa 1 nama atau banyak sekaligus, 1 nama per baris) lalu salin link personalnya kapan saja.</p>
+                            <p class="text-[11px] font-semibold tracking-widest text-gold-ink uppercase">Manajemen Tamu · AJAX Tanpa Reload</p>
+                            <h2 class="text-lg font-bold text-crimson">Daftar Nama Tamu, Import CSV &amp; Template WA</h2>
+                            <p class="mt-0.5 text-xs text-rose-ink">Semua aksi tambah, import, tandai terkirim, hapus, dan simpan template WA berjalan langsung tanpa reload halaman.</p>
                         </div>
                         <div class="flex items-center gap-1.5 text-[11px] font-semibold">
-                            <span class="rounded-full bg-crimson/10 px-2.5 py-1 text-crimson">Total: {{ $guestStats['total'] }}</span>
-                            <span class="rounded-full bg-sage/20 px-2.5 py-1 text-[#4D6438]">Terkirim: {{ $guestStats['sent'] }}</span>
-                            <span class="rounded-full bg-gold/20 px-2.5 py-1 text-[#8B6820]">Belum: {{ $guestStats['pending'] }}</span>
+                            <span class="rounded-full bg-crimson/10 px-2.5 py-1 text-crimson">Total: <span id="guest-stat-total">{{ $guestStats['total'] }}</span></span>
+                            <span class="rounded-full bg-sage/20 px-2.5 py-1 text-[#4D6438]">Terkirim: <span id="guest-stat-sent">{{ $guestStats['sent'] }}</span></span>
+                            <span class="rounded-full bg-gold/20 px-2.5 py-1 text-[#8B6820]">Belum: <span id="guest-stat-pending">{{ $guestStats['pending'] }}</span></span>
                         </div>
                     </div>
 
-                    {{-- Form Tambah & Simpan Nama Tamu --}}
-                    <form action="{{ route('admin.invitation.guests.store') }}" method="POST" class="mt-4 space-y-3 rounded-2xl border border-crimson/12 bg-white/75 p-4">
+                    {{-- Inline AJAX Feedback Banner --}}
+                    <div id="guest-ajax-feedback" class="mt-3 hidden rounded-2xl px-4 py-2.5 text-xs font-semibold"></div>
+
+                    {{-- Top Grid: Manual Add + CSV Import --}}
+                    <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        {{-- Form A: Tambah Tamu Manual (AJAX) --}}
+                        <form id="guest-add-form" action="{{ route('admin.invitation.guests.store') }}" method="POST" class="flex flex-col justify-between space-y-3 rounded-2xl border border-crimson/12 bg-white/80 p-4">
+                            @csrf
+                            <div class="space-y-2.5">
+                                <p class="text-xs font-bold text-crimson">A. Tambah Manual (1 Nama per Baris)</p>
+                                <textarea
+                                    id="guest_names"
+                                    name="guest_names"
+                                    rows="3"
+                                    required
+                                    placeholder="Budi Santoso&#10;Rania &amp; Partner&#10;Keluarga Besar Bapak Ahmad"
+                                    class="w-full rounded-xl border border-crimson/20 bg-white px-3 py-2 text-sm focus:border-crimson focus:outline-none"
+                                ></textarea>
+
+                                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                    <input
+                                        id="guest_group_label"
+                                        name="group_label"
+                                        type="text"
+                                        placeholder="Grup (Opsional: Keluarga/Kantor)"
+                                        class="w-full rounded-xl border border-crimson/20 bg-white px-3 py-1.5 text-xs focus:border-crimson focus:outline-none"
+                                    >
+                                    <input
+                                        id="guest_phone"
+                                        name="phone"
+                                        type="text"
+                                        placeholder="No. WA (Opsional, utk 1 tamu)"
+                                        class="w-full rounded-xl border border-crimson/20 bg-white px-3 py-1.5 text-xs focus:border-crimson focus:outline-none"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end pt-1">
+                                <button
+                                    type="submit"
+                                    class="cursor-pointer rounded-full bg-crimson px-4 py-2 text-xs font-semibold text-paper shadow-xs transition hover:bg-crimson-soft"
+                                >
+                                    + Simpan ke Daftar Tamu
+                                </button>
+                            </div>
+                        </form>
+
+                        {{-- Form B: Import Tamu dari CSV/Excel + Download Template (AJAX) --}}
+                        <form id="guest-import-form" action="{{ route('admin.invitation.guests.import') }}" method="POST" enctype="multipart/form-data" class="flex flex-col justify-between space-y-3 rounded-2xl border border-crimson/12 bg-white/80 p-4">
+                            @csrf
+                            <div class="space-y-2.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <p class="text-xs font-bold text-crimson">B. Import Tamu (CSV / Excel)</p>
+                                    <a
+                                        href="{{ route('admin.invitation.guests.template') }}"
+                                        class="inline-flex items-center gap-1 rounded-full border border-sage/45 bg-[#F3F7EE] px-3 py-1 text-[11px] font-semibold text-[#4D6438] transition hover:bg-sage/25"
+                                    >
+                                        <span>⬇ Unduh Template CSV</span>
+                                    </a>
+                                </div>
+                                <p class="text-[11px] leading-relaxed text-rose-ink">
+                                    Gunakan template CSV (kolom: <code>nama</code>, <code>grup</code>, <code>no_wa</code>). Bisa dibuka &amp; diedit di Excel atau Google Sheets lalu simpan sebagai CSV (koma <code>,</code> atau titik koma <code>;</code> keduanya didukung).
+                                </p>
+                                <input
+                                    id="guest_import_file"
+                                    name="import_file"
+                                    type="file"
+                                    accept=".csv,.txt,text/csv,text/plain"
+                                    required
+                                    class="block w-full rounded-xl border border-crimson/20 bg-white px-2.5 py-2 text-xs text-rose-ink file:mr-2.5 file:cursor-pointer file:rounded-full file:border-0 file:bg-crimson/10 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-crimson hover:file:bg-crimson/20"
+                                >
+                            </div>
+
+                            <div class="flex justify-end pt-1">
+                                <button
+                                    type="submit"
+                                    class="cursor-pointer rounded-full border border-crimson bg-white px-4 py-2 text-xs font-semibold text-crimson shadow-xs transition hover:bg-crimson hover:text-paper"
+                                >
+                                    ⬆ Import Daftar Tamu
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    {{-- Form C: Template Pesan WhatsApp Dinamis (AJAX) --}}
+                    <form id="wa-template-form" action="{{ route('admin.invitation.guests.whatsapp-template') }}" method="POST" class="mt-4 space-y-2.5 rounded-2xl border border-crimson/12 bg-white/80 p-4">
                         @csrf
-                        <div>
-                            <label for="guest_names" class="block text-xs font-semibold text-[#5C343E]">Tambah Nama Tamu (1 nama per baris)</label>
-                            <textarea
-                                id="guest_names"
-                                name="guest_names"
-                                rows="3"
-                                required
-                                placeholder="Contoh:&#10;Budi Santoso&#10;Rania &amp; Partner&#10;Keluarga Besar Bapak Ahmad"
-                                class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3.5 py-2.5 text-sm focus:border-crimson focus:outline-none"
-                            >{{ old('guest_names') }}</textarea>
+                        @method('PUT')
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p class="text-xs font-bold text-crimson">C. Template Tulisan Pesan WhatsApp (Dinamis)</p>
+                                <p class="text-[11px] text-rose-ink">Kosongkan kotak ini jika ingin otomatis memakai template bawaan.</p>
+                            </div>
+                            <span
+                                id="wa-template-status-badge"
+                                class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold {{ ! empty($setting->whatsapp_template) ? 'bg-sage/20 text-[#4D6438]' : 'bg-gold/20 text-[#8B6820]' }}"
+                            >
+                                {{ ! empty($setting->whatsapp_template) ? 'Template Kustom Aktif' : 'Menggunakan Template Bawaan' }}
+                            </span>
                         </div>
 
-                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div>
-                                <label for="guest_group_label" class="block text-xs font-semibold text-[#5C343E]">Grup / Kategori (Opsional)</label>
-                                <input
-                                    id="guest_group_label"
-                                    name="group_label"
-                                    type="text"
-                                    value="{{ old('group_label') }}"
-                                    placeholder="Keluarga / Teman Kantor / Sahabat"
-                                    class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3 py-2 text-sm focus:border-crimson focus:outline-none"
+                        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span class="text-rose-ink">Variabel otomatis (klik untuk sisipkan):</span>
+                            @foreach (['{nama}', '{pasangan}', '{link}', '{tanggal}', '{tempat}'] as $token)
+                                <button
+                                    type="button"
+                                    data-insert-token="{{ $token }}"
+                                    class="cursor-pointer rounded-full border border-crimson/20 bg-[#FAF5E6] px-2 py-0.5 font-mono text-[11px] font-semibold text-crimson hover:bg-crimson hover:text-paper"
                                 >
-                            </div>
-                            <div>
-                                <label for="guest_phone" class="block text-xs font-semibold text-[#5C343E]">No. WhatsApp (Opsional — untuk 1 tamu)</label>
-                                <input
-                                    id="guest_phone"
-                                    name="phone"
-                                    type="text"
-                                    value="{{ old('phone') }}"
-                                    placeholder="081234567890"
-                                    class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3 py-2 text-sm focus:border-crimson focus:outline-none"
-                                >
-                            </div>
+                                    {{ $token }}
+                                </button>
+                            @endforeach
                         </div>
 
-                        <div class="flex justify-end">
+                        <textarea
+                            id="whatsapp_template_input"
+                            name="whatsapp_template"
+                            rows="5"
+                            placeholder="{{ $defaultWhatsAppTemplate }}"
+                            class="w-full rounded-xl border border-crimson/20 bg-white px-3.5 py-2.5 text-xs leading-relaxed focus:border-crimson focus:outline-none"
+                        >{{ $setting->whatsapp_template ?? '' }}</textarea>
+
+                        <div class="flex flex-wrap items-center justify-end gap-2">
+                            <button
+                                id="btn-reset-wa-template"
+                                type="button"
+                                class="cursor-pointer rounded-full border border-crimson/25 px-3.5 py-1.5 text-xs font-semibold text-rose-ink transition hover:border-crimson hover:text-crimson"
+                            >
+                                Pakai Template Bawaan
+                            </button>
                             <button
                                 type="submit"
-                                class="cursor-pointer rounded-full bg-crimson px-5 py-2 text-xs font-semibold text-paper shadow-xs transition hover:bg-crimson-soft"
+                                class="cursor-pointer rounded-full bg-crimson px-4 py-1.5 text-xs font-semibold text-paper shadow-xs transition hover:bg-crimson-soft"
                             >
-                                + Simpan ke Daftar Tamu
+                                Simpan Template WA ✓
                             </button>
                         </div>
                     </form>
 
-                    {{-- Search Bar & Saved Guest List --}}
-                    @if ($guests->isNotEmpty())
-                        <div class="mt-4">
-                            <input
-                                id="guest-search-input"
-                                type="search"
-                                placeholder="Cari nama tamu atau grup..."
-                                class="w-full rounded-xl border border-crimson/20 bg-white px-3.5 py-2 text-sm focus:border-crimson focus:outline-none"
-                            >
-                        </div>
-                    @endif
-
-                    <div id="saved-guests-list" class="mt-3 space-y-2.5">
-                        @forelse ($guests as $guest)
-                            @php($guestUrl = $guest->invitationUrl())
-                            @php($waMessage = $guest->whatsAppMessage($invitation['couple']['short_title']))
-                            @php($waShareUrl = $guest->whatsAppShareUrl($invitation['couple']['short_title']))
-                            <div
-                                data-guest-card
-                                data-search-text="{{ strtolower($guest->name.' '.($guest->group_label ?? '')) }}"
-                                class="flex flex-col justify-between gap-3 rounded-2xl border border-crimson/12 bg-white/85 p-3.5 shadow-2xs"
-                            >
-                                <div class="flex flex-wrap items-start justify-between gap-2">
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="text-sm font-bold text-crimson">{{ $guest->name }}</span>
-                                            @if ($guest->group_label)
-                                                <span class="rounded-full bg-gold/18 px-2 py-0.5 text-[10px] font-semibold text-gold-ink">{{ $guest->group_label }}</span>
-                                            @endif
-                                            <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold {{ $guest->is_sent ? 'bg-sage/20 text-[#4D6438]' : 'bg-crimson/10 text-crimson' }}">
-                                                {{ $guest->is_sent ? 'Terkirim ✓' : 'Belum Dikirim' }}
-                                            </span>
-                                        </div>
-                                        <p class="mt-1 truncate text-xs text-rose-ink">{{ $guestUrl }}</p>
-                                    </div>
-                                </div>
-
-                                <div class="flex flex-wrap items-center gap-1.5 border-t border-crimson/8 pt-2.5">
-                                    <button
-                                        type="button"
-                                        data-copy-value="{{ $guestUrl }}"
-                                        data-copy-default="🔗 Salin Link"
-                                        class="cursor-pointer rounded-full bg-crimson px-3.5 py-1.5 text-xs font-semibold text-paper shadow-2xs transition hover:bg-crimson-soft"
-                                    >
-                                        🔗 Salin Link
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        data-copy-value="{{ $waMessage }}"
-                                        data-copy-default="📋 Salin Teks WA"
-                                        class="cursor-pointer rounded-full border border-crimson/25 bg-white px-3 py-1.5 text-xs font-semibold text-crimson transition hover:bg-crimson/5"
-                                    >
-                                        📋 Salin Teks WA
-                                    </button>
-
-                                    <a
-                                        href="{{ $waShareUrl }}"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        class="rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
-                                    >
-                                        WhatsApp ↗
-                                    </a>
-
-                                    <form action="{{ route('admin.invitation.guests.toggle-sent', $guest) }}" method="POST" class="inline">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button
-                                            type="submit"
-                                            class="cursor-pointer rounded-full border border-sage/40 bg-[#F3F7EE] px-3 py-1.5 text-xs font-semibold text-[#4D6438] transition hover:bg-sage/25"
-                                        >
-                                            {{ $guest->is_sent ? 'Batal Terkirim' : 'Tandai Terkirim' }}
-                                        </button>
-                                    </form>
-
-                                    <form action="{{ route('admin.invitation.guests.destroy', $guest) }}" method="POST" class="ml-auto inline" onsubmit="return confirm('Hapus {{ addslashes($guest->name) }} dari daftar tamu?')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button
-                                            type="submit"
-                                            class="cursor-pointer rounded-full border border-crimson/20 px-2.5 py-1.5 text-xs font-semibold text-crimson transition hover:bg-crimson hover:text-paper"
-                                        >
-                                            Hapus
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        @empty
-                            <p class="rounded-2xl border border-dashed border-crimson/20 bg-white/55 p-5 text-center text-xs text-rose-ink">
-                                Belum ada nama tamu yang tersimpan. Tambahkan nama tamu di form atas untuk membuat &amp; menyalin link undangannya.
-                            </p>
-                        @endforelse
+                    {{-- Search Bar & Live AJAX-Rendered Saved Guest List --}}
+                    <div class="mt-4">
+                        <input
+                            id="guest-search-input"
+                            type="search"
+                            placeholder="Cari nama tamu atau grup..."
+                            class="w-full rounded-xl border border-crimson/20 bg-white px-3.5 py-2 text-sm focus:border-crimson focus:outline-none"
+                        >
                     </div>
+
+                    <div id="saved-guests-list" class="mt-3 space-y-2.5"></div>
                 </section>
 
                 {{-- =========================================================== --}}
@@ -1108,46 +1114,339 @@
                 bindRemoveHandlers();
             });
 
-            // Saved Guest List: 1-Click Copy Link / WA Text + Live Filter
-            const copyFallback = (value) => {
-                const temp = document.createElement('textarea');
-                temp.value = value;
-                temp.style.position = 'fixed';
-                temp.style.opacity = '0';
-                document.body.appendChild(temp);
-                temp.select();
-                document.execCommand('copy');
-                temp.remove();
+            // =================================================================
+            // ZERO-RELOAD AJAX GUEST MANAGER + CSV IMPORT + DYNAMIC WA TEMPLATE
+            // =================================================================
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const guestListEl = document.getElementById('saved-guests-list');
+            const guestFeedbackEl = document.getElementById('guest-ajax-feedback');
+            const guestSearchInput = document.getElementById('guest-search-input');
+            const guestAddForm = document.getElementById('guest-add-form');
+            const guestImportForm = document.getElementById('guest-import-form');
+            const waTemplateForm = document.getElementById('wa-template-form');
+            const waTemplateInput = document.getElementById('whatsapp_template_input');
+            const waTemplateBadge = document.getElementById('wa-template-status-badge');
+            const resetWaTemplateBtn = document.getElementById('btn-reset-wa-template');
+
+            let guestItems = @json($guestsPayload);
+
+            const copyTextReliable = async (value) => {
+                const fallback = () => {
+                    const temp = document.createElement('textarea');
+                    temp.value = value;
+                    temp.style.position = 'fixed';
+                    temp.style.opacity = '0';
+                    document.body.appendChild(temp);
+                    temp.select();
+                    document.execCommand('copy');
+                    temp.remove();
+                };
+                try {
+                    if (navigator.clipboard && window.isSecureContext) {
+                        await navigator.clipboard.writeText(value);
+                    } else {
+                        fallback();
+                    }
+                } catch {
+                    fallback();
+                }
             };
 
-            document.querySelectorAll('[data-copy-value]').forEach((btn) => {
-                btn.addEventListener('click', async () => {
-                    const value = btn.dataset.copyValue || '';
-                    const defaultLabel = btn.dataset.copyDefault || btn.textContent;
-                    try {
-                        if (navigator.clipboard && window.isSecureContext) {
-                            await navigator.clipboard.writeText(value);
-                        } else {
-                            copyFallback(value);
-                        }
-                        btn.textContent = '✓ Tersalin!';
-                        setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
-                    } catch {
-                        copyFallback(value);
-                        btn.textContent = '✓ Tersalin!';
-                        setTimeout(() => { btn.textContent = defaultLabel; }, 1600);
+            let feedbackTimer = null;
+            const showGuestFeedback = (message, isError = false) => {
+                if (!guestFeedbackEl) return;
+                if (feedbackTimer) clearTimeout(feedbackTimer);
+                guestFeedbackEl.textContent = (isError ? '✕ ' : '✓ ') + message;
+                guestFeedbackEl.className = isError
+                    ? 'mt-3 rounded-2xl border border-crimson/30 bg-[#FDF0F3] px-4 py-2.5 text-xs font-semibold text-crimson'
+                    : 'mt-3 rounded-2xl border border-sage/40 bg-[#EDF3E6] px-4 py-2.5 text-xs font-semibold text-[#3F572B]';
+                feedbackTimer = setTimeout(() => {
+                    guestFeedbackEl.classList.add('hidden');
+                }, 4500);
+            };
+
+            const updateGuestStats = (stats) => {
+                if (!stats) return;
+                const totalEl = document.getElementById('guest-stat-total');
+                const sentEl = document.getElementById('guest-stat-sent');
+                const pendingEl = document.getElementById('guest-stat-pending');
+                const navEl = document.getElementById('nav-guest-count');
+                if (totalEl) totalEl.textContent = String(stats.total ?? 0);
+                if (sentEl) sentEl.textContent = String(stats.sent ?? 0);
+                if (pendingEl) pendingEl.textContent = String(stats.pending ?? 0);
+                if (navEl) navEl.textContent = String(stats.total ?? 0);
+            };
+
+            const renderGuestCards = () => {
+                if (!guestListEl) return;
+                const query = (guestSearchInput?.value || '').trim().toLowerCase();
+                const filtered = guestItems.filter((g) => {
+                    if (!query) return true;
+                    return `${g.name} ${g.group_label || ''} ${g.phone || ''}`.toLowerCase().includes(query);
+                });
+
+                guestListEl.innerHTML = '';
+
+                if (filtered.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.className = 'rounded-2xl border border-dashed border-crimson/20 bg-white/55 p-5 text-center text-xs text-rose-ink';
+                    empty.textContent = guestItems.length === 0
+                        ? 'Belum ada nama tamu yang tersimpan. Tambahkan secara manual atau import file CSV di atas.'
+                        : 'Tidak ada tamu yang cocok dengan pencarian.';
+                    guestListEl.appendChild(empty);
+                    return;
+                }
+
+                filtered.forEach((guest) => {
+                    const card = document.createElement('div');
+                    card.className = 'flex flex-col justify-between gap-3 rounded-2xl border border-crimson/12 bg-white/85 p-3.5 shadow-2xs';
+
+                    const top = document.createElement('div');
+                    top.className = 'min-w-0';
+
+                    const headerLine = document.createElement('div');
+                    headerLine.className = 'flex flex-wrap items-center gap-1.5';
+
+                    const nameEl = document.createElement('span');
+                    nameEl.className = 'text-sm font-bold text-crimson';
+                    nameEl.textContent = guest.name;
+                    headerLine.appendChild(nameEl);
+
+                    if (guest.group_label) {
+                        const grp = document.createElement('span');
+                        grp.className = 'rounded-full bg-gold/18 px-2 py-0.5 text-[10px] font-semibold text-gold-ink';
+                        grp.textContent = guest.group_label;
+                        headerLine.appendChild(grp);
                     }
+
+                    if (guest.phone) {
+                        const ph = document.createElement('span');
+                        ph.className = 'rounded-full bg-slate-pastel/20 px-2 py-0.5 text-[10px] font-semibold text-[#476072]';
+                        ph.textContent = guest.phone;
+                        headerLine.appendChild(ph);
+                    }
+
+                    const statusBadge = document.createElement('span');
+                    statusBadge.className = guest.is_sent
+                        ? 'rounded-full bg-sage/20 px-2 py-0.5 text-[10px] font-semibold text-[#4D6438]'
+                        : 'rounded-full bg-crimson/10 px-2 py-0.5 text-[10px] font-semibold text-crimson';
+                    statusBadge.textContent = guest.is_sent ? 'Terkirim ✓' : 'Belum Dikirim';
+                    headerLine.appendChild(statusBadge);
+
+                    const urlEl = document.createElement('p');
+                    urlEl.className = 'mt-1 truncate text-xs text-rose-ink';
+                    urlEl.textContent = guest.invitation_url;
+
+                    top.appendChild(headerLine);
+                    top.appendChild(urlEl);
+
+                    const actions = document.createElement('div');
+                    actions.className = 'flex flex-wrap items-center gap-1.5 border-t border-crimson/8 pt-2.5';
+
+                    const copyLinkBtn = document.createElement('button');
+                    copyLinkBtn.type = 'button';
+                    copyLinkBtn.className = 'cursor-pointer rounded-full bg-crimson px-3.5 py-1.5 text-xs font-semibold text-paper shadow-2xs transition hover:bg-crimson-soft';
+                    copyLinkBtn.textContent = '🔗 Salin Link';
+                    copyLinkBtn.addEventListener('click', async () => {
+                        await copyTextReliable(guest.invitation_url);
+                        copyLinkBtn.textContent = '✓ Link Tersalin!';
+                        setTimeout(() => { copyLinkBtn.textContent = '🔗 Salin Link'; }, 1600);
+                    });
+
+                    const copyWaBtn = document.createElement('button');
+                    copyWaBtn.type = 'button';
+                    copyWaBtn.className = 'cursor-pointer rounded-full border border-crimson/25 bg-white px-3 py-1.5 text-xs font-semibold text-crimson transition hover:bg-crimson/5';
+                    copyWaBtn.textContent = '📋 Salin Teks WA';
+                    copyWaBtn.addEventListener('click', async () => {
+                        await copyTextReliable(guest.wa_message);
+                        copyWaBtn.textContent = '✓ Teks Tersalin!';
+                        setTimeout(() => { copyWaBtn.textContent = '📋 Salin Teks WA'; }, 1600);
+                    });
+
+                    const waLink = document.createElement('a');
+                    waLink.href = guest.wa_share_url;
+                    waLink.target = '_blank';
+                    waLink.rel = 'noopener noreferrer';
+                    waLink.className = 'rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90';
+                    waLink.textContent = 'WhatsApp ↗';
+
+                    const toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = 'cursor-pointer rounded-full border border-sage/40 bg-[#F3F7EE] px-3 py-1.5 text-xs font-semibold text-[#4D6438] transition hover:bg-sage/25';
+                    toggleBtn.textContent = guest.is_sent ? 'Batal Terkirim' : 'Tandai Terkirim';
+                    toggleBtn.addEventListener('click', async () => {
+                        toggleBtn.disabled = true;
+                        try {
+                            const res = await fetch(guest.toggle_url, {
+                                method: 'PATCH',
+                                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data.message || 'Gagal mengubah status.');
+                            guestItems = guestItems.map((item) => item.id === guest.id ? data.guest : item);
+                            updateGuestStats(data.stats);
+                            renderGuestCards();
+                            showGuestFeedback(data.message);
+                        } catch (err) {
+                            showGuestFeedback(err.message || 'Gagal mengubah status.', true);
+                        } finally {
+                            toggleBtn.disabled = false;
+                        }
+                    });
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.className = 'ml-auto cursor-pointer rounded-full border border-crimson/20 px-2.5 py-1.5 text-xs font-semibold text-crimson transition hover:bg-crimson hover:text-paper';
+                    deleteBtn.textContent = 'Hapus';
+                    deleteBtn.addEventListener('click', async () => {
+                        if (!confirm(`Hapus ${guest.name} dari daftar tamu?`)) return;
+                        deleteBtn.disabled = true;
+                        try {
+                            const res = await fetch(guest.delete_url, {
+                                method: 'DELETE',
+                                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data.message || 'Gagal menghapus tamu.');
+                            guestItems = guestItems.filter((item) => item.id !== guest.id);
+                            updateGuestStats(data.stats);
+                            renderGuestCards();
+                            showGuestFeedback(data.message);
+                        } catch (err) {
+                            showGuestFeedback(err.message || 'Gagal menghapus tamu.', true);
+                        } finally {
+                            deleteBtn.disabled = false;
+                        }
+                    });
+
+                    actions.append(copyLinkBtn, copyWaBtn, waLink, toggleBtn, deleteBtn);
+                    card.append(top, actions);
+                    guestListEl.appendChild(card);
+                });
+            };
+
+            // AJAX Add Manual Guests
+            guestAddForm?.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const btn = guestAddForm.querySelector('button[type="submit"]');
+                if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+                try {
+                    const formData = new FormData(guestAddForm);
+                    const res = await fetch(guestAddForm.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                        body: formData,
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        const errMsg = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Gagal menyimpan tamu.');
+                        showGuestFeedback(errMsg, true);
+                        return;
+                    }
+                    guestItems = data.guests || [];
+                    updateGuestStats(data.stats);
+                    renderGuestCards();
+                    guestAddForm.reset();
+                    showGuestFeedback(data.message);
+                } catch {
+                    showGuestFeedback('Kendala koneksi saat menyimpan tamu.', true);
+                } finally {
+                    if (btn) { btn.disabled = false; btn.textContent = '+ Simpan ke Daftar Tamu'; }
+                }
+            });
+
+            // AJAX Import CSV Guests
+            guestImportForm?.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const btn = guestImportForm.querySelector('button[type="submit"]');
+                if (btn) { btn.disabled = true; btn.textContent = 'Mengimport...'; }
+                try {
+                    const formData = new FormData(guestImportForm);
+                    const res = await fetch(guestImportForm.action, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                        body: formData,
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        const errMsg = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Gagal mengimport file.');
+                        showGuestFeedback(errMsg, true);
+                        return;
+                    }
+                    guestItems = data.guests || [];
+                    updateGuestStats(data.stats);
+                    renderGuestCards();
+                    guestImportForm.reset();
+                    showGuestFeedback(data.message);
+                } catch {
+                    showGuestFeedback('Kendala koneksi saat import file.', true);
+                } finally {
+                    if (btn) { btn.disabled = false; btn.textContent = '⬆ Import Daftar Tamu'; }
+                }
+            });
+
+            // AJAX Save Dynamic WhatsApp Template
+            const submitWaTemplate = async (templateValue) => {
+                if (!waTemplateForm) return;
+                const btn = waTemplateForm.querySelector('button[type="submit"]');
+                if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+                try {
+                    const res = await fetch(waTemplateForm.action, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
+                        body: JSON.stringify({ whatsapp_template: templateValue }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        const errMsg = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Gagal menyimpan template WA.');
+                        showGuestFeedback(errMsg, true);
+                        return;
+                    }
+                    guestItems = data.guests || [];
+                    renderGuestCards();
+                    if (waTemplateBadge) {
+                        waTemplateBadge.textContent = data.is_custom_template ? 'Template Kustom Aktif' : 'Menggunakan Template Bawaan';
+                        waTemplateBadge.className = data.is_custom_template
+                            ? 'rounded-full bg-sage/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#4D6438]'
+                            : 'rounded-full bg-gold/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#8B6820]';
+                    }
+                    showGuestFeedback(data.message);
+                } catch {
+                    showGuestFeedback('Kendala koneksi saat menyimpan template WA.', true);
+                } finally {
+                    if (btn) { btn.disabled = false; btn.textContent = 'Simpan Template WA ✓'; }
+                }
+            };
+
+            waTemplateForm?.addEventListener('submit', (event) => {
+                event.preventDefault();
+                submitWaTemplate(waTemplateInput?.value || '');
+            });
+
+            resetWaTemplateBtn?.addEventListener('click', () => {
+                if (waTemplateInput) waTemplateInput.value = '';
+                submitWaTemplate('');
+            });
+
+            // Clickable placeholder variable chips for WA template
+            document.querySelectorAll('[data-insert-token]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    if (!waTemplateInput) return;
+                    const token = btn.dataset.insertToken || '';
+                    const start = waTemplateInput.selectionStart ?? waTemplateInput.value.length;
+                    const end = waTemplateInput.selectionEnd ?? waTemplateInput.value.length;
+                    waTemplateInput.value = waTemplateInput.value.slice(0, start) + token + waTemplateInput.value.slice(end);
+                    waTemplateInput.focus();
+                    waTemplateInput.setSelectionRange(start + token.length, start + token.length);
                 });
             });
 
-            const guestSearchInput = document.getElementById('guest-search-input');
-            guestSearchInput?.addEventListener('input', () => {
-                const query = guestSearchInput.value.trim().toLowerCase();
-                document.querySelectorAll('[data-guest-card]').forEach((card) => {
-                    const hay = card.dataset.searchText || '';
-                    card.classList.toggle('hidden', query !== '' && !hay.includes(query));
-                });
-            });
+            guestSearchInput?.addEventListener('input', renderGuestCards);
+            renderGuestCards();
 
             // Reload Live Preview iframe
             document.getElementById('btn-reload-preview')?.addEventListener('click', () => {
