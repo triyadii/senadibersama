@@ -340,6 +340,8 @@
                                         <img
                                             src="{{ $invitation['couple']['groom']['portrait'] }}"
                                             alt="Ilustrasi {{ $invitation['couple']['groom']['full_name'] }}"
+                                            loading="lazy"
+                                            decoding="async"
                                             class="h-full w-full rounded-[2px] object-cover object-top"
                                         >
                                     </div>
@@ -362,6 +364,8 @@
                                         <img
                                             src="{{ $invitation['couple']['bride']['portrait'] }}"
                                             alt="Ilustrasi {{ $invitation['couple']['bride']['full_name'] }}"
+                                            loading="lazy"
+                                            decoding="async"
                                             class="h-full w-full rounded-[2px] object-cover object-top"
                                         >
                                     </div>
@@ -372,6 +376,8 @@
                             <img
                                 src="{{ $invitation['couple']['living_room_image'] }}"
                                 alt="Ruang tamu ilustrasi sofa pink dengan kucing oranye dan bola"
+                                loading="lazy"
+                                decoding="async"
                                 class="blend-watercolor pointer-events-none relative z-10 mx-auto w-full select-none"
                             >
                         </div>
@@ -762,7 +768,7 @@
                                     class="gallery-frame-btn cursor-pointer {{ $heroPhoto['frame_class'] }}"
                                     style="transform: rotate({{ $heroPhoto['frame_rotation'] }});"
                                 >
-                                    <img src="{{ $heroPhoto['src'] }}" alt="{{ $heroPhoto['caption'] }}" class="{{ $heroPhoto['img_class'] }}">
+                                    <img src="{{ $heroPhoto['src'] }}" alt="{{ $heroPhoto['caption'] }}" loading="lazy" decoding="async" class="{{ $heroPhoto['img_class'] }}">
                                 </button>
                             </div>
                         @endif
@@ -785,7 +791,7 @@
                                             class="gallery-frame-btn cursor-pointer {{ $photo['frame_class'] }}"
                                             style="transform: rotate({{ $photo['frame_rotation'] }});"
                                         >
-                                            <img src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}" class="{{ $photo['img_class'] }}">
+                                            <img src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}" loading="lazy" decoding="async" class="{{ $photo['img_class'] }}">
                                         </button>
                                     </div>
                                 @endforeach
@@ -814,7 +820,7 @@
                                         class="gallery-frame-btn cursor-pointer {{ $photo['frame_class'] }}"
                                         style="transform: rotate({{ $photo['frame_rotation'] }});"
                                     >
-                                        <img src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}" class="{{ $photo['img_class'] }}">
+                                        <img src="{{ $photo['src'] }}" alt="{{ $photo['caption'] }}" loading="lazy" decoding="async" class="{{ $photo['img_class'] }}">
                                     </button>
                                 </div>
                             @endforeach
