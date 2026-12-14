@@ -1,0 +1,290 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\UpdateInvitationSettingRequest;
+use App\Models\InvitationSetting;
+use App\Models\WeddingWish;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
+
+class InvitationManagementController extends Controller
+{
+    /**
+     * Display the storybook invitation management dashboard.
+     */
+    public function index(): View
+    {
+        $setting = InvitationSetting::current();
+        $wishes = WeddingWish::query()->latest()->get();
+
+        $stats = [
+            'total_wishes' => $wishes->count(),
+            'attending_count' => $wishes->where('attendance', 'hadir')->count(),
+            'attending_guests' => (int) $wishes->where('attendance', 'hadir')->sum('guest_count'),
+            'maybe_count' => $wishes->where('attendance', 'ragu')->count(),
+            'declined_count' => $wishes->where('attendance', 'berhalangan')->count(),
+        ];
+
+        return view('admin.invitation', [
+            'setting' => $setting,
+            'invitation' => $setting->toInvitationArray(),
+            'gallerySlots' => $setting->normalizedGallery(),
+            'frameOptions' => InvitationSetting::galleryFrameOptions(),
+            'wishes' => $wishes,
+            'stats' => $stats,
+        ]);
+    }
+
+    /**
+     * Update the storybook invitation settings, accounts, and uploaded imagery.
+     */
+    public function update(UpdateInvitationSettingRequest $request): RedirectResponse
+    {
+        $setting = InvitationSetting::current();
+        $validated = $request->validated();
+
+        $attributes = [
+            'ring_left' => strtoupper(trim($validated['ring_left'])),
+            'ring_right' => strtoupper(trim($validated['ring_right'])),
+            'doves_subtitle' => $validated['doves_subtitle'],
+            'opening_line_1' => $validated['opening_line_1'],
+            'opening_line_2' => $validated['opening_line_2'],
+            'bride_nickname' => $validated['bride_nickname'],
+            'bride_full_name' => $validated['bride_full_name'],
+            'bride_parents' => $validated['bride_parents'],
+            'bride_instagram' => $validated['bride_instagram'] ?? null,
+            'groom_nickname' => $validated['groom_nickname'],
+            'groom_full_name' => $validated['groom_full_name'],
+            'groom_parents' => $validated['groom_parents'],
+            'groom_instagram' => $validated['groom_instagram'] ?? null,
+            'event_date' => $validated['event_date'],
+            'event_start_time' => $validated['event_start_time'],
+            'akad_label' => $validated['akad_label'],
+            'akad_time' => $validated['akad_time'],
+            'reception_label' => $validated['reception_label'],
+            'reception_time' => $validated['reception_time'],
+            'venue_name' => $validated['venue_name'],
+            'venue_address' => $validated['venue_address'],
+            'venue_maps_url' => $validated['venue_maps_url'] ?? null,
+            'gift_message' => $validated['gift_message'],
+            'closing_line_1' => $validated['closing_line_1'],
+            'closing_line_2' => $validated['closing_line_2'],
+            'music_title' => isset($validated['music_title']) && trim((string) $validated['music_title']) !== ''
+                ? trim((string) $validated['music_title'])
+                : null,
+            'love_story_title' => isset($validated['love_story_title']) && trim((string) $validated['love_story_title']) !== ''
+                ? trim((string) $validated['love_story_title'])
+                : 'Our Love Story',
+            'love_story_text' => isset($validated['love_story_text']) && trim((string) $validated['love_story_text']) !== ''
+                ? trim((string) $validated['love_story_text'])
+                : null,
+        ];
+
+        // Handle optional single-image uploads (bride portrait, groom portrait, living room)
+        if ($request->hasFile('bride_portrait_file')) {
+            $this->deleteStoredUpload($setting->bride_portrait_path);
+            $attributes['bride_portrait_path'] = $request->file('bride_portrait_file')->store('invitation/uploads', 'public');
+        }
+
+        if ($request->hasFile('groom_portrait_file')) {
+            $this->deleteStoredUpload($setting->groom_portrait_path);
+            $attributes['groom_portrait_path'] = $request->file('groom_portrait_file')->store('invitation/uploads', 'public');
+        }
+
+        if ($request->hasFile('living_room_image_file')) {
+            $this->deleteStoredUpload($setting->living_room_image_path);
+            $attributes['living_room_image_path'] = $request->file('living_room_image_file')->store('invitation/uploads', 'public');
+        }
+
+        if ($request->hasFile('music_file')) {
+            $musicFile = $request->file('music_file');
+            $this->deleteStoredUpload($setting->music_path);
+            $attributes['music_path'] = $musicFile->store('invitation/music', 'public');
+
+            if ($attributes['music_title'] === null) {
+                $originalBase = pathinfo($musicFile->getClientOriginalName(), PATHINFO_FILENAME);
+                $cleanTitle = trim(preg_replace('/[-_]+/', ' ', $originalBase) ?? '');
+                $attributes['music_title'] = $cleanTitle !== '' ? mb_substr($cleanTitle, 0, 120) : 'Lagu Latar Undangan';
+            }
+        }
+
+        // Normalize dynamic gift accounts (filter out completely empty rows)
+        $cleanGifts = [];
+
+        foreach ($validated['gifts'] ?? [] as $giftRow) {
+            $bank = trim((string) ($giftRow['bank'] ?? ''));
+            $number = trim((string) ($giftRow['number'] ?? ''));
+            $holder = trim((string) ($giftRow['holder'] ?? ''));
+
+            if ($bank !== '' || $number !== '' || $holder !== '') {
+                $cleanGifts[] = [
+                    'bank' => $bank !== '' ? $bank : 'Bank',
+                    'number' => $number,
+                    'holder' => $holder,
+                ];
+            }
+        }
+
+        $attributes['gifts'] = $cleanGifts;
+
+        // Normalize dynamic gallery items (add, remove, reorder, orientation & frame style)
+        if ($request->has('gallery_submitted') || $request->has('gallery_items')) {
+            $oldGalleryPaths = collect($setting->normalizedGallery())
+                ->pluck('image_path')
+                ->filter()
+                ->values()
+                ->all();
+
+            $allowedOrientations = ['auto', 'landscape', 'portrait', 'square'];
+            $allowedFrames = array_keys(InvitationSetting::galleryFrameOptions());
+            $updatedGallery = [];
+            $keptGalleryPaths = [];
+
+            foreach ($request->input('gallery_items', []) as $index => $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $existingImage = isset($row['existing_image']) && is_string($row['existing_image']) && trim($row['existing_image']) !== ''
+                    ? trim($row['existing_image'])
+                    : null;
+                $defaultAsset = isset($row['default_asset']) && is_string($row['default_asset']) && trim($row['default_asset']) !== ''
+                    ? trim($row['default_asset'])
+                    : null;
+
+                $imagePath = $existingImage;
+
+                if ($request->hasFile("gallery_items.{$index}.image_file")) {
+                    $imagePath = $request->file("gallery_items.{$index}.image_file")->store('invitation/uploads', 'public');
+                }
+
+                // Skip brand-new empty rows that have neither an uploaded photo nor a default bundled image
+                if ($imagePath === null && $defaultAsset === null) {
+                    continue;
+                }
+
+                if ($imagePath !== null) {
+                    $keptGalleryPaths[] = $imagePath;
+                }
+
+                $id = isset($row['id']) && is_string($row['id']) && trim($row['id']) !== ''
+                    ? trim($row['id'])
+                    : 'photo-'.uniqid();
+                $caption = isset($row['caption']) && is_string($row['caption'])
+                    ? trim($row['caption'])
+                    : '';
+                $orientation = isset($row['orientation']) && in_array($row['orientation'], $allowedOrientations, true)
+                    ? $row['orientation']
+                    : 'auto';
+                $frame = isset($row['frame']) && in_array($row['frame'], $allowedFrames, true)
+                    ? $row['frame']
+                    : $allowedFrames[count($updatedGallery) % count($allowedFrames)];
+
+                $updatedGallery[] = [
+                    'id' => $id,
+                    'caption' => $caption,
+                    'orientation' => $orientation,
+                    'frame' => $frame,
+                    'default_asset' => $defaultAsset,
+                    'image_path' => $imagePath,
+                ];
+            }
+
+            foreach (array_diff($oldGalleryPaths, $keptGalleryPaths) as $orphanedPath) {
+                $this->deleteStoredUpload($orphanedPath);
+            }
+
+            $attributes['gallery'] = $updatedGallery;
+        }
+
+        $setting->update($attributes);
+
+        return redirect()
+            ->route('admin.invitation.index')
+            ->with('status', 'Data undangan berhasil disimpan! Perubahan langsung tampil di halaman undangan.');
+    }
+
+    /**
+     * Reset a specific uploaded media slot back to its default storybook illustration.
+     */
+    public function resetMedia(string $slot): RedirectResponse
+    {
+        $setting = InvitationSetting::current();
+
+        if ($slot === 'bride_portrait') {
+            $this->deleteStoredUpload($setting->bride_portrait_path);
+            $setting->update(['bride_portrait_path' => null]);
+        } elseif ($slot === 'groom_portrait') {
+            $this->deleteStoredUpload($setting->groom_portrait_path);
+            $setting->update(['groom_portrait_path' => null]);
+        } elseif ($slot === 'living_room') {
+            $this->deleteStoredUpload($setting->living_room_image_path);
+            $setting->update(['living_room_image_path' => null]);
+        } elseif ($slot === 'music') {
+            $this->deleteStoredUpload($setting->music_path);
+            $setting->update([
+                'music_path' => null,
+                'music_title' => null,
+            ]);
+        } else {
+            $gallery = [];
+
+            foreach ($setting->normalizedGallery() as $item) {
+                $imagePath = $item['image_path'];
+
+                if ($item['id'] === $slot) {
+                    $this->deleteStoredUpload($imagePath);
+                    $imagePath = null;
+                }
+
+                $gallery[] = [
+                    'id' => $item['id'],
+                    'caption' => $item['caption'],
+                    'orientation' => $item['orientation'],
+                    'frame' => $item['frame'],
+                    'default_asset' => $item['default_asset'],
+                    'image_path' => $imagePath,
+                ];
+            }
+
+            $setting->update(['gallery' => $gallery]);
+        }
+
+        return redirect()
+            ->route('admin.invitation.index')
+            ->with('status', $slot === 'music' ? 'Lagu kustom dihapus dan dikembalikan ke kotak musik bawaan.' : 'Gambar berhasil dikembalikan ke ilustrasi bawaan.');
+    }
+
+    /**
+     * Delete a guest wish/RSVP entry from the guestbook.
+     */
+    public function destroyWish(WeddingWish $wish): RedirectResponse
+    {
+        $wish->delete();
+
+        return redirect()
+            ->route('admin.invitation.index', ['#rsvp'])
+            ->with('status', 'Ucapan tamu berhasil dihapus.');
+    }
+
+    /**
+     * Delete an old uploaded file from the public disk if present.
+     */
+    private function deleteStoredUpload(?string $path): void
+    {
+        if (
+            $path !== null
+            && (
+                str_starts_with($path, 'invitation/uploads/')
+                || str_starts_with($path, 'invitation/music/')
+                || str_starts_with($path, 'invitation/stories/')
+            )
+            && Storage::disk('public')->exists($path)
+        ) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+}

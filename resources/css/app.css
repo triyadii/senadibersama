@@ -1,0 +1,406 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.js';
+@source '../../app/Models/WeddingWish.php';
+@source '../../app/Models/InvitationSetting.php';
+
+@theme {
+    --font-sans: 'Patrick Hand', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-hand: 'Caveat', cursive;
+    --font-script: 'Homemade Apple', cursive;
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
+
+    --color-paper: #FAF5E6;
+    --color-paper-deep: #F2E9D3;
+    --color-desk: #E8DEC7;
+    --color-crimson: #9E243F;
+    --color-crimson-soft: #B94861;
+    --color-rose-ink: #A95768;
+    --color-blush: #E7A1B5;
+    --color-gold: #D5A33E;
+    --color-gold-ink: #B38A42;
+    --color-sage: #8DA272;
+    --color-slate-pastel: #8EA6B8;
+}
+
+@layer base {
+    html,
+    body {
+        background-color: var(--color-desk);
+        color: var(--color-crimson);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+        overscroll-behavior: none;
+    }
+}
+
+/* Warm cotton-paper background & subtle grain */
+.storybook-paper {
+    background-color: var(--color-paper);
+    background-image:
+        radial-gradient(circle at 20% 15%, rgba(255, 253, 246, 0.85) 0%, transparent 55%),
+        radial-gradient(circle at 80% 85%, rgba(235, 222, 194, 0.35) 0%, transparent 60%),
+        url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+
+/* Desktop framing desk background */
+.desk-backdrop {
+    background-color: var(--color-desk);
+    background-image:
+        radial-gradient(circle at 50% 30%, #F4ECDA 0%, #E4D8BF 65%, #D9CAB0 100%);
+}
+
+/* Stage Viewport Container */
+.storybook-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    height: 100dvh;
+    max-height: 860px;
+    overflow: hidden;
+    box-shadow:
+        0 25px 70px rgba(105, 58, 45, 0.18),
+        0 4px 16px rgba(105, 58, 45, 0.08),
+        inset 0 0 0 1px rgba(158, 36, 63, 0.08);
+}
+
+@media (max-width: 640px) {
+    .storybook-viewport {
+        max-width: 100%;
+        max-height: 100dvh;
+        border-radius: 0 !important;
+        box-shadow: none;
+    }
+}
+
+/* Cinema Stage Scenes */
+.scene-layer {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate3d(0, 0, 0) scale(0.96);
+    transition:
+        opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+}
+
+.scene-layer.is-active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    z-index: 10;
+}
+
+/* Directional cinematic transitions matching the TikTok camera paths */
+.scene-layer[data-transition="zoom-down"].is-past {
+    opacity: 0;
+    transform: translate3d(0, -14%, 0) scale(1.12);
+}
+.scene-layer[data-transition="zoom-down"].is-future {
+    opacity: 0;
+    transform: translate3d(0, 12%, 0) scale(0.92);
+}
+
+.scene-layer[data-transition="pan-right"].is-past {
+    opacity: 0;
+    transform: translate3d(-26%, 0, 0) scale(0.96);
+}
+.scene-layer[data-transition="pan-right"].is-future {
+    opacity: 0;
+    transform: translate3d(28%, 0, 0) scale(0.96);
+}
+
+.scene-layer[data-transition="door-portal"].is-past {
+    opacity: 0;
+    transform: translate3d(0, 4%, 0) scale(1.55);
+}
+.scene-layer[data-transition="door-portal"].is-future {
+    opacity: 0;
+    transform: translate3d(22%, 0, 0) scale(0.95);
+}
+
+.scene-layer[data-transition="pan-down"].is-past {
+    opacity: 0;
+    transform: translate3d(0, -32%, 0) scale(0.97);
+}
+.scene-layer[data-transition="pan-down"].is-future {
+    opacity: 0;
+    transform: translate3d(0, 32%, 0) scale(0.98);
+}
+
+.scene-layer[data-transition="zoom-pan-right"].is-past {
+    opacity: 0;
+    transform: translate3d(-34%, -6%, 0) scale(0.84);
+}
+.scene-layer[data-transition="zoom-pan-right"].is-future {
+    opacity: 0;
+    transform: translate3d(34%, 0, 0) scale(0.88);
+}
+
+/* Living Room Sub-Camera (Full Room -> Zoom Bride -> Pan Groom) */
+.living-room-camera {
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 42%;
+    transition: transform 1.25s cubic-bezier(0.25, 0.9, 0.3, 1);
+    will-change: transform;
+}
+
+.living-room-camera[data-focus="full"] {
+    transform: translate3d(0%, 0%, 0) scale(1);
+}
+
+.living-room-camera[data-focus="bride"] {
+    transform: translate3d(-22%, 17%, 0) scale(1.88);
+}
+
+.living-room-camera[data-focus="groom"] {
+    transform: translate3d(22%, 15%, 0) scale(1.88);
+}
+
+/* Interactive 3D Pink Door swing */
+.pink-door-perspective {
+    perspective: 750px;
+}
+
+.pink-door-leaf {
+    transform-origin: left center;
+    transition: transform 1.05s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.is-door-open .pink-door-leaf {
+    transform: rotateY(-76deg);
+}
+
+/* Seamless watercolor blending on cream paper */
+.blend-watercolor {
+    mix-blend-mode: multiply;
+}
+
+/* Scroll Booklet Mode overrides */
+body.mode-scroll .storybook-viewport {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+}
+
+body.mode-scroll .scene-layer {
+    position: relative;
+    inset: auto;
+    min-height: 740px;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: none !important;
+    border-bottom: 1px dashed rgba(158, 36, 63, 0.14);
+}
+
+body.mode-scroll .living-room-camera {
+    transform: none !important;
+}
+
+body.mode-scroll .scroll-hide {
+    display: none !important;
+}
+
+body.mode-scroll .scroll-only-caption {
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+}
+
+/* Organic hand-drawn animations */
+@keyframes gentle-float {
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+    }
+    50% {
+        transform: translateY(-7px) rotate(2deg);
+    }
+}
+
+@keyframes gentle-sway {
+    0%, 100% {
+        transform: rotate(-3deg);
+    }
+    50% {
+        transform: rotate(3.5deg);
+    }
+}
+
+@keyframes sparkle-twinkle {
+    0%, 100% {
+        opacity: 0.92;
+        transform: scale(1) rotate(0deg);
+    }
+    50% {
+        opacity: 0.45;
+        transform: scale(0.78) rotate(12deg);
+    }
+}
+
+@keyframes dove-left-flutter {
+    0%, 100% {
+        transform: translate(0, 0) rotate(-1.5deg);
+    }
+    50% {
+        transform: translate(-3px, -6px) rotate(2deg);
+    }
+}
+
+@keyframes dove-right-flutter {
+    0%, 100% {
+        transform: translate(0, 0) rotate(1.5deg);
+    }
+    50% {
+        transform: translate(3px, -6px) rotate(-2deg);
+    }
+}
+
+@keyframes ring-sway {
+    0%, 100% {
+        transform: rotate(-3deg);
+    }
+    50% {
+        transform: rotate(3deg);
+    }
+}
+
+@keyframes cat-tail-wag {
+    0%, 100% {
+        transform: rotate(-6deg);
+    }
+    50% {
+        transform: rotate(8deg);
+    }
+}
+
+@keyframes candle-flicker {
+    0%, 100% {
+        transform: scale(1, 1) rotate(-2deg);
+        opacity: 0.95;
+    }
+    33% {
+        transform: scale(0.92, 1.1) rotate(2deg);
+        opacity: 1;
+    }
+    66% {
+        transform: scale(1.06, 0.94) rotate(-1deg);
+        opacity: 0.85;
+    }
+}
+
+@keyframes heart-draw-pulse {
+    0%, 100% {
+        transform: scale(1) rotate(-4deg);
+    }
+    50% {
+        transform: scale(1.09) rotate(-1deg);
+    }
+}
+
+@keyframes ink-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.anim-float {
+    animation: gentle-float 4.8s ease-in-out infinite;
+}
+
+.anim-float-slow {
+    animation: gentle-float 6.2s ease-in-out infinite;
+    animation-delay: -1.6s;
+}
+
+.anim-sway {
+    transform-origin: bottom center;
+    animation: gentle-sway 5.4s ease-in-out infinite;
+}
+
+.anim-twinkle {
+    animation: sparkle-twinkle 3.2s ease-in-out infinite;
+}
+
+.anim-twinkle-delay {
+    animation: sparkle-twinkle 3.8s ease-in-out infinite;
+    animation-delay: -1.4s;
+}
+
+.anim-dove-left {
+    animation: dove-left-flutter 3.8s ease-in-out infinite;
+}
+
+.anim-dove-right {
+    animation: dove-right-flutter 3.8s ease-in-out infinite;
+    animation-delay: -0.4s;
+}
+
+.anim-ring-sway {
+    transform-origin: top center;
+    animation: ring-sway 3.2s ease-in-out infinite;
+}
+
+.anim-cat-tail {
+    transform-origin: 68% 82%;
+    animation: cat-tail-wag 3.2s ease-in-out infinite;
+}
+
+.anim-flame {
+    transform-origin: center bottom;
+    animation: candle-flicker 1.4s ease-in-out infinite;
+}
+
+.anim-heart-circle {
+    animation: heart-draw-pulse 2.4s ease-in-out infinite;
+}
+
+.scene-layer.is-active .stagger-1 {
+    animation: ink-fade-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.scene-layer.is-active .stagger-2 {
+    animation: ink-fade-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both;
+}
+
+.scene-layer.is-active .stagger-3 {
+    animation: ink-fade-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.52s both;
+}
+
+.scene-layer.is-active .stagger-4 {
+    animation: ink-fade-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.72s both;
+}
+
+/* Hand-drawn Frame Styling for Scene 7 Gallery Wall */
+.gallery-frame-btn {
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+}
+
+.gallery-frame-btn:hover {
+    transform: translateY(-4px) scale(1.03) rotate(0deg) !important;
+    filter: drop-shadow(0 10px 18px rgba(158, 36, 63, 0.16));
+}
+
+/* Custom subtle paper scrollbar inside drawers */
+.paper-scroll::-webkit-scrollbar {
+    width: 5px;
+}
+
+.paper-scroll::-webkit-scrollbar-track {
+    background: rgba(158, 36, 63, 0.05);
+}
+
+.paper-scroll::-webkit-scrollbar-thumb {
+    background: rgba(158, 36, 63, 0.25);
+    border-radius: 999px;
+}
