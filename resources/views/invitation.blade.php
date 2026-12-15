@@ -18,6 +18,7 @@
     <meta property="og:description" content="{{ $ogDescription }}">
     <meta property="og:image" content="{{ $ogImage }}">
     <meta property="og:image:url" content="{{ $ogImage }}">
+    <meta property="og:image:secure_url" content="{{ $ogImage }}">
     <meta property="og:image:type" content="{{ $invitation['share']['image_mime'] }}">
     <meta property="og:image:width" content="{{ $invitation['share']['image_width'] }}">
     <meta property="og:image:height" content="{{ $invitation['share']['image_height'] }}">
@@ -54,8 +55,10 @@
                 <audio
                     id="wedding-bg-audio"
                     src="{{ $invitation['music']['url'] }}"
+                    autoplay
                     loop
-                    preload="metadata"
+                    playsinline
+                    preload="auto"
                     class="hidden"
                 ></audio>
             @endif

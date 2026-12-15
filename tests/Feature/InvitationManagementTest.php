@@ -319,9 +319,26 @@ class InvitationManagementTest extends TestCase
         $publicResponse->assertSee('property="og:title" content="The Wedding of Sena &amp; Adi — Undangan untuk Budi Santoso"', false);
         $publicResponse->assertSee('property="og:description" content="Undangan resmi pernikahan Sena &amp; Adi di Surabaya."', false);
         $publicResponse->assertSee('property="og:image" content="', false);
+        $publicResponse->assertSee('property="og:image:secure_url" content="', false);
         $publicResponse->assertSee('property="og:image:type" content="image/jpeg"', false);
         $publicResponse->assertSee('property="og:image:width" content="1200"', false);
+        $publicResponse->assertSee('property="og:image:height" content="630"', false);
         $publicResponse->assertSee('name="twitter:card" content="summary_large_image"', false);
+
+        // Portrait photo upload should also be rendered into a WhatsApp-friendly 1200x630 landscape card
+        $portraitPayload = array_merge(InvitationSetting::defaultAttributes(), [
+            'event_date' => '2026-06-21',
+            'share_image_file' => UploadedFile::fake()->image('wa-portrait.jpg', 570, 1152),
+        ]);
+
+        $this->put(route('admin.invitation.update'), $portraitPayload)
+            ->assertRedirect(route('admin.invitation.index'));
+
+        $setting = InvitationSetting::current()->fresh();
+        $portraitResponse = $this->get(route('invitation.show'));
+        $portraitResponse->assertOk();
+        $portraitResponse->assertSee('property="og:image:width" content="1200"', false);
+        $portraitResponse->assertSee('property="og:image:height" content="630"', false);
 
         $oldSharePath = $setting->share_image_path;
 

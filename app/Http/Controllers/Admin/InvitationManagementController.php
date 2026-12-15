@@ -571,46 +571,119 @@ class InvitationManagementController extends Controller
     }
 
     /**
-     * Store a WhatsApp-friendly JPEG thumbnail (max 1200px wide, compressed for fast link previews).
+     * Store a WhatsApp-friendly 1200x630 JPEG thumbnail (< 250 KB) for reliable link previews.
      */
     private function storeOptimizedShareImage(UploadedFile $file): string
     {
-        if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
-            $raw = @file_get_contents($file->getRealPath());
-            $source = $raw !== false ? @imagecreatefromstring($raw) : false;
+        $raw = @file_get_contents($file->getRealPath());
 
-            if ($source !== false) {
-                $origW = imagesx($source);
-                $origH = imagesy($source);
-                $maxDim = 1200;
+        if ($raw !== false) {
+            $jpegBytes = self::renderWhatsAppShareJpeg($raw);
 
-                if ($origW > $maxDim || $origH > $maxDim) {
-                    $scale = min($maxDim / $origW, $maxDim / $origH);
-                    $targetW = max(1, (int) round($origW * $scale));
-                    $targetH = max(1, (int) round($origH * $scale));
-                    $canvas = imagecreatetruecolor($targetW, $targetH);
-                    $white = imagecolorallocate($canvas, 250, 245, 230);
-                    imagefill($canvas, 0, 0, $white);
-                    imagecopyresampled($canvas, $source, 0, 0, 0, 0, $targetW, $targetH, $origW, $origH);
-                    imagedestroy($source);
-                    $source = $canvas;
-                }
+            if ($jpegBytes !== null) {
+                $path = 'invitation/uploads/share-'.uniqid().'.jpg';
+                Storage::disk('public')->put($path, $jpegBytes);
 
-                ob_start();
-                imagejpeg($source, null, 82);
-                $jpegBytes = (string) ob_get_clean();
-                imagedestroy($source);
-
-                if ($jpegBytes !== '') {
-                    $path = 'invitation/uploads/share-'.uniqid().'.jpg';
-                    Storage::disk('public')->put($path, $jpegBytes);
-
-                    return $path;
-                }
+                return $path;
             }
         }
 
         return $file->store('invitation/uploads', 'public');
+    }
+
+    /**
+     * Render any uploaded image into a 1200x630 landscape JPEG under 250 KB for WhatsApp / Open Graph.
+     */
+    public static function renderWhatsAppShareJpeg(string $rawBytes): ?string
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+            return null;
+        }
+
+        $source = @imagecreatefromstring($rawBytes);
+
+        if ($source === false) {
+            return null;
+        }
+
+        $origW = imagesx($source);
+        $origH = imagesy($source);
+
+        if ($origW <= 0 || $origH <= 0) {
+            imagedestroy($source);
+
+            return null;
+        }
+
+        $targetW = 1200;
+        $targetH = 630;
+        $canvas = imagecreatetruecolor($targetW, $targetH);
+        $cream = imagecolorallocate($canvas, 250, 245, 230);
+        imagefill($canvas, 0, 0, $cream);
+
+        if ($origW >= $origH) {
+            // Landscape or square photo: clean cover crop to 1200x630 (slightly upper-centered to keep faces framed)
+            $scale = max($targetW / $origW, $targetH / $origH);
+            $srcCropW = (int) round($targetW / $scale);
+            $srcCropH = (int) round($targetH / $scale);
+            $srcX = max(0, (int) floor(($origW - $srcCropW) / 2));
+            $srcY = max(0, (int) floor(($origH - $srcCropH) / 3));
+            imagecopyresampled($canvas, $source, 0, 0, $srcX, $srcY, $targetW, $targetH, $srcCropW, $srcCropH);
+        } else {
+            // Portrait photo: blurred zoomed cover backdrop + centered full sharp portrait so faces are never cut off
+            $blurW = 300;
+            $blurH = 158;
+            $blurThumb = imagecreatetruecolor($blurW, $blurH);
+            $bgScale = max($blurW / $origW, $blurH / $origH);
+            $bgCropW = (int) round($blurW / $bgScale);
+            $bgCropH = (int) round($blurH / $bgScale);
+            $bgSrcX = max(0, (int) floor(($origW - $bgCropW) / 2));
+            $bgSrcY = max(0, (int) floor(($origH - $bgCropH) / 3));
+            imagecopyresampled($blurThumb, $source, 0, 0, $bgSrcX, $bgSrcY, $blurW, $blurH, $bgCropW, $bgCropH);
+
+            for ($i = 0; $i < 18; $i++) {
+                imagefilter($blurThumb, IMG_FILTER_GAUSSIAN_BLUR);
+            }
+
+            imagecopyresampled($canvas, $blurThumb, 0, 0, 0, 0, $targetW, $targetH, $blurW, $blurH);
+            imagedestroy($blurThumb);
+
+            // Subtle warm veil over the blurred background for clean contrast
+            imagealphablending($canvas, true);
+            $veil = imagecolorallocatealpha($canvas, 35, 24, 28, 72);
+            imagefilledrectangle($canvas, 0, 0, $targetW, $targetH, $veil);
+
+            $fgScale = min($targetW / $origW, $targetH / $origH);
+            $fgW = max(1, (int) round($origW * $fgScale));
+            $fgH = max(1, (int) round($origH * $fgScale));
+            $dstX = (int) floor(($targetW - $fgW) / 2);
+            $dstY = (int) floor(($targetH - $fgH) / 2);
+            imagecopyresampled($canvas, $source, $dstX, $dstY, 0, 0, $fgW, $fgH, $origW, $origH);
+        }
+
+        imagedestroy($source);
+        imageinterlace($canvas, true);
+
+        $maxBytes = 250 * 1024;
+        $jpegBytes = '';
+
+        foreach ([82, 74, 66, 58, 50] as $quality) {
+            ob_start();
+            imagejpeg($canvas, null, $quality);
+            $candidate = (string) ob_get_clean();
+
+            if ($candidate !== '') {
+                $jpegBytes = $candidate;
+
+                if (strlen($jpegBytes) <= $maxBytes) {
+                    break;
+                }
+            }
+        }
+
+        imagedestroy($canvas);
+
+        return $jpegBytes !== '' ? $jpegBytes : null;
     }
 
     /**

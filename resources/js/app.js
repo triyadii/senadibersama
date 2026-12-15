@@ -36,22 +36,31 @@ class RomanticMusicBox {
     }
 
     start() {
-        if (this.isPlaying) {
-            return;
+        if (this.isPlaying && this.ctx && this.ctx.state === 'running') {
+            return Promise.resolve(true);
         }
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) {
-            return;
+            return Promise.resolve(false);
         }
         if (!this.ctx) {
             this.ctx = new AudioCtx();
         }
+        const beginLoop = () => {
+            if (!this.ctx || this.ctx.state !== 'running') {
+                return false;
+            }
+            if (!this.isPlaying) {
+                this.isPlaying = true;
+                this.playNextNote();
+                this.timer = window.setInterval(() => this.playNextNote(), 520);
+            }
+            return true;
+        };
         if (this.ctx.state === 'suspended') {
-            this.ctx.resume();
+            return this.ctx.resume().then(() => beginLoop()).catch(() => false);
         }
-        this.isPlaying = true;
-        this.playNextNote();
-        this.timer = window.setInterval(() => this.playNextNote(), 520);
+        return Promise.resolve(beginLoop());
     }
 
     stop() {
@@ -137,19 +146,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const audioEl = document.getElementById('wedding-bg-audio');
     const audioNowPlayingEl = document.getElementById('audio-now-playing');
     const musicBox = new RomanticMusicBox();
+    const isEmbeddedPreview = window.self !== window.top;
     let customAudioPlaying = false;
+    let userMutedManually = false;
     let fadeInterval = null;
 
     const backgroundAudio = {
+        isPlaying() {
+            if (audioEl) {
+                return customAudioPlaying && !audioEl.paused;
+            }
+            return musicBox.isPlaying;
+        },
         start() {
             if (audioEl) {
+                if (customAudioPlaying && !audioEl.paused) {
+                    updateAudioUI(true);
+                    return Promise.resolve(true);
+                }
                 if (fadeInterval) {
                     window.clearInterval(fadeInterval);
                 }
+                audioEl.muted = false;
                 audioEl.volume = 0.05;
                 const playPromise = audioEl.play();
                 if (playPromise && typeof playPromise.then === 'function') {
-                    playPromise
+                    return playPromise
                         .then(() => {
                             customAudioPlaying = true;
                             updateAudioUI(true);
@@ -161,16 +183,22 @@ document.addEventListener('DOMContentLoaded', () => {
                                     fadeInterval = null;
                                 }
                             }, 120);
+                            return true;
                         })
                         .catch(() => {
                             customAudioPlaying = false;
                             updateAudioUI(false);
+                            return false;
                         });
                 }
-                return true;
+                customAudioPlaying = !audioEl.paused;
+                updateAudioUI(customAudioPlaying);
+                return Promise.resolve(customAudioPlaying);
             }
-            musicBox.start();
-            return true;
+            return musicBox.start().then((started) => {
+                updateAudioUI(started);
+                return started;
+            });
         },
         stop() {
             if (fadeInterval) {
@@ -180,19 +208,22 @@ document.addEventListener('DOMContentLoaded', () => {
             if (audioEl) {
                 audioEl.pause();
                 customAudioPlaying = false;
+                updateAudioUI(false);
                 return false;
             }
             musicBox.stop();
+            updateAudioUI(false);
             return false;
         },
         toggle() {
-            if (audioEl) {
-                if (!audioEl.paused && customAudioPlaying) {
-                    return this.stop();
-                }
-                return this.start();
+            if (this.isPlaying()) {
+                userMutedManually = true;
+                this.stop();
+                return false;
             }
-            return musicBox.toggle();
+            userMutedManually = false;
+            this.start();
+            return true;
         },
     };
 
@@ -427,8 +458,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const openBtn = document.getElementById('btn-open-invitation');
     if (openBtn) {
         openBtn.addEventListener('click', () => {
-            backgroundAudio.start();
-            updateAudioUI(true);
+            if (!userMutedManually) {
+                backgroundAudio.start();
+            }
             goToBeat(1);
             startAutoPlay();
         });
@@ -780,4 +812,75 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Boot at Cover Beat 0
     goToBeat(0);
+
+    // Automatically start background music immediately when the invitation opens
+    if (!isEmbeddedPreview) {
+        const unlockEvents = ['pointerdown', 'touchstart', 'click', 'keydown', 'wheel', 'scroll'];
+        let unlockAttached = false;
+
+        const detachAudioUnlock = () => {
+            if (!unlockAttached) {
+                return;
+            }
+            unlockAttached = false;
+            unlockEvents.forEach((evt) => {
+                window.removeEventListener(evt, handleFirstInteraction, { capture: true });
+            });
+        };
+
+        const handleFirstInteraction = (event) => {
+            if (userMutedManually || backgroundAudio.isPlaying()) {
+                detachAudioUnlock();
+                return;
+            }
+            if (audioBtn && event.target && audioBtn.contains(event.target)) {
+                detachAudioUnlock();
+                return;
+            }
+            backgroundAudio.start().then((started) => {
+                if (started) {
+                    detachAudioUnlock();
+                }
+            });
+        };
+
+        const attachAudioUnlock = () => {
+            if (unlockAttached || userMutedManually || backgroundAudio.isPlaying()) {
+                return;
+            }
+            unlockAttached = true;
+            unlockEvents.forEach((evt) => {
+                window.addEventListener(evt, handleFirstInteraction, { capture: true, passive: true });
+            });
+        };
+
+        const attemptAutoStart = () => {
+            if (userMutedManually || backgroundAudio.isPlaying()) {
+                return;
+            }
+            backgroundAudio.start().then((started) => {
+                if (started) {
+                    detachAudioUnlock();
+                } else {
+                    attachAudioUnlock();
+                }
+            });
+        };
+
+        attemptAutoStart();
+
+        if (audioEl) {
+            audioEl.addEventListener('canplay', () => {
+                if (!userMutedManually && !backgroundAudio.isPlaying()) {
+                    attemptAutoStart();
+                }
+            }, { once: true });
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && !userMutedManually && !backgroundAudio.isPlaying()) {
+                attemptAutoStart();
+            }
+        });
+    }
 });
