@@ -497,14 +497,47 @@
                     </svg>
                 </div>
 
-                {{-- Continuous Handwritten Love Story Text (Scrollable if long) --}}
+                {{-- Continuous Handwritten Love Story Text + Inline Washi-Taped Polaroid Photos --}}
                 <div
                     data-inner-scroll
-                    class="stagger-2 paper-scroll relative z-10 mt-5 max-h-[58dvh] w-full max-w-[345px] overflow-y-auto px-2 py-1"
+                    class="stagger-2 paper-scroll relative z-10 mt-4 max-h-[60dvh] w-full max-w-[355px] space-y-4 overflow-y-auto px-2 py-2"
                 >
-                    <div class="whitespace-pre-line font-hand text-[1.32rem] leading-[1.65] text-rose-ink sm:text-[1.4rem]">{{ $invitation['love_story']['text'] }}</div>
+                    @foreach ($invitation['love_story']['blocks'] as $block)
+                        @if ($block['type'] === 'photo' && isset($block['photo']))
+                            <figure class="relative mx-auto my-3 flex flex-col items-center">
+                                {{-- Cute Pastel Washi Tape Accent on Top --}}
+                                <span
+                                    aria-hidden="true"
+                                    class="pointer-events-none relative z-20 -mb-2.5 h-3.5 w-14 rounded-xs bg-blush/55 shadow-2xs"
+                                    style="transform: rotate({{ $loop->even ? '3deg' : '-3deg' }});"
+                                ></span>
 
-                    <p class="stagger-3 mt-5 font-script text-xl text-crimson">
+                                <button
+                                    type="button"
+                                    data-lightbox-src="{{ $block['photo']['url'] }}"
+                                    data-lightbox-caption="{{ $block['photo']['caption'] !== '' ? $block['photo']['caption'] : $invitation['love_story']['title'] }}"
+                                    data-story-photo-tag="{{ $block['photo']['tag'] }}"
+                                    class="gallery-frame-btn relative z-10 inline-block max-w-[270px] cursor-pointer rounded-md border border-crimson/15 bg-white p-2 pb-2.5 shadow-md"
+                                    style="transform: rotate({{ $loop->even ? '1.6deg' : '-1.6deg' }});"
+                                >
+                                    <img
+                                        src="{{ $block['photo']['url'] }}"
+                                        alt="{{ $block['photo']['caption'] !== '' ? $block['photo']['caption'] : 'Foto Love Story' }}"
+                                        class="mx-auto block max-h-[220px] w-auto max-w-full rounded-[3px] object-contain"
+                                    >
+                                    @if ($block['photo']['caption'] !== '')
+                                        <span class="mt-1.5 block font-hand text-base leading-tight text-crimson/90">
+                                            {{ $block['photo']['caption'] }}
+                                        </span>
+                                    @endif
+                                </button>
+                            </figure>
+                        @elseif ($block['type'] === 'text' && ! empty($block['content']))
+                            <div class="whitespace-pre-line font-hand text-[1.32rem] leading-[1.65] text-rose-ink sm:text-[1.4rem]">{{ $block['content'] }}</div>
+                        @endif
+                    @endforeach
+
+                    <p class="stagger-3 pt-2 font-script text-xl text-crimson">
                         — {{ $invitation['couple']['short_title'] }} ♡
                     </p>
                 </div>

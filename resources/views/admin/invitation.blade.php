@@ -355,13 +355,13 @@
                     </section>
 
                     {{-- =========================================================== --}}
-                    {{-- SECTION 2: LOVE STORY (TEKS NARASI BEBAS)                   --}}
+                    {{-- SECTION 2: LOVE STORY (TEKS NARASI BEBAS + SISIPKAN FOTO)   --}}
                     {{-- =========================================================== --}}
                     <section id="lovestory" class="scroll-mt-28 rounded-3xl border border-crimson/12 bg-[#FAF5E6] p-5 shadow-xs sm:p-6">
                         <div class="border-b border-crimson/10 pb-3">
                             <p class="text-[11px] font-semibold tracking-widest text-gold-ink uppercase">Scene 5 · Cerita Cinta</p>
-                            <h2 class="text-lg font-bold text-crimson">Love Story</h2>
-                            <p class="mt-0.5 text-xs text-rose-ink">Tulis kisah cinta kalian dalam bentuk teks paragraf bebas. Tekan Enter untuk membuat paragraf baru.</p>
+                            <h2 class="text-lg font-bold text-crimson">Love Story &amp; Sisipkan Foto</h2>
+                            <p class="mt-0.5 text-xs text-rose-ink">Tulis kisah cinta dalam paragraf bebas, lalu unggah foto dan klik <strong>+ Sisipkan ke Teks</strong> untuk meletakkan foto di posisi mana saja dalam cerita.</p>
                         </div>
 
                         <div class="mt-4 space-y-4">
@@ -383,10 +383,59 @@
                                     id="love_story_text"
                                     name="love_story_text"
                                     rows="8"
-                                    placeholder="Tulis kisah perjalanan cinta kalian di sini..."
+                                    placeholder="Tulis kisah perjalanan cinta kalian di sini... Gunakan tag [foto:1], [foto:2] di antara paragraf untuk menyisipkan foto."
                                     class="mt-1 w-full rounded-2xl border border-crimson/20 bg-white px-3.5 py-3 text-sm leading-relaxed focus:border-crimson focus:outline-none"
                                 >{{ old('love_story_text', $invitation['love_story']['text']) }}</textarea>
-                                <p class="mt-1 text-[11px] text-rose-ink/75">Maksimal 4.000 karakter. Jeda baris (Enter) otomatis ditampilkan rapi pada undangan.</p>
+                                <p class="mt-1 text-[11px] text-rose-ink/75">Letakkan kursor di posisi yang diinginkan lalu klik <strong>+ Sisipkan ke Teks</strong> pada foto di bawah. Foto yang belum disisipkan ke teks otomatis tampil rapi di bagian akhir Love Story.</p>
+                            </div>
+
+                            {{-- Inline AJAX Love Story Photo Manager --}}
+                            <div class="rounded-2xl border border-crimson/12 bg-white/80 p-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <p class="text-xs font-bold text-crimson">Foto untuk Disisipkan di Love Story (Upload Langsung Tanpa Reload)</p>
+                                        <p class="text-[11px] text-rose-ink">Mendukung foto <strong>landscape</strong> maupun <strong>portrait</strong> (JPG, PNG, WEBP — maks 5 MB, hingga 10 foto).</p>
+                                    </div>
+                                    <span id="story-photo-count" class="rounded-full bg-crimson/10 px-2.5 py-0.5 text-[11px] font-semibold text-crimson">
+                                        {{ count($invitation['love_story']['photos']) }} Foto
+                                    </span>
+                                </div>
+
+                                <div id="story-photo-feedback" class="mt-2.5 hidden rounded-xl px-3.5 py-2 text-xs font-semibold"></div>
+
+                                {{-- Upload Controls (uses fetch AJAX, NOT nested <form>) --}}
+                                <div class="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                                    <div>
+                                        <label for="story_photo_file" class="block text-[11px] font-semibold text-[#5C343E]">Pilih File Foto</label>
+                                        <input
+                                            id="story_photo_file"
+                                            type="file"
+                                            accept="image/*"
+                                            class="mt-1 block w-full rounded-xl border border-crimson/20 bg-white px-2.5 py-1.5 text-xs text-rose-ink file:mr-2 file:cursor-pointer file:rounded-full file:border-0 file:bg-crimson/10 file:px-3 file:py-1 file:text-[11px] file:font-semibold file:text-crimson"
+                                        >
+                                    </div>
+                                    <div>
+                                        <label for="story_photo_caption" class="block text-[11px] font-semibold text-[#5C343E]">Keterangan Foto (Opsional)</label>
+                                        <input
+                                            id="story_photo_caption"
+                                            type="text"
+                                            maxlength="120"
+                                            placeholder="Contoh: Pertemuan pertama di 2021"
+                                            class="mt-1 w-full rounded-xl border border-crimson/20 bg-white px-3 py-1.5 text-xs focus:border-crimson focus:outline-none"
+                                        >
+                                    </div>
+                                    <button
+                                        id="btn-upload-story-photo"
+                                        type="button"
+                                        data-upload-url="{{ route('admin.invitation.love-story.photos.store') }}"
+                                        class="cursor-pointer rounded-full bg-crimson px-4 py-2 text-xs font-semibold text-paper shadow-xs transition hover:bg-crimson-soft"
+                                    >
+                                        ⬆ Unggah Foto
+                                    </button>
+                                </div>
+
+                                {{-- Uploaded Story Photos Grid --}}
+                                <div id="story-photos-grid" class="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2"></div>
                             </div>
                         </div>
                     </section>
@@ -1012,6 +1061,174 @@
                     }
                 });
             });
+
+            // =================================================================
+            // INLINE LOVE STORY PHOTO UPLOADER & CURSOR TAG INSERTER (AJAX)
+            // =================================================================
+            const storyTextarea = document.getElementById('love_story_text');
+            const storyPhotoFile = document.getElementById('story_photo_file');
+            const storyPhotoCaption = document.getElementById('story_photo_caption');
+            const storyPhotoUploadBtn = document.getElementById('btn-upload-story-photo');
+            const storyPhotosGrid = document.getElementById('story-photos-grid');
+            const storyPhotoFeedback = document.getElementById('story-photo-feedback');
+            const storyPhotoCount = document.getElementById('story-photo-count');
+            const pageCsrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            let storyPhotos = @json($invitation['love_story']['photos']);
+
+            const showStoryFeedback = (message, isError = false) => {
+                if (!storyPhotoFeedback) return;
+                storyPhotoFeedback.textContent = (isError ? '✕ ' : '✓ ') + message;
+                storyPhotoFeedback.className = isError
+                    ? 'mt-2.5 rounded-xl border border-crimson/30 bg-[#FDF0F3] px-3.5 py-2 text-xs font-semibold text-crimson'
+                    : 'mt-2.5 rounded-xl border border-sage/40 bg-[#EDF3E6] px-3.5 py-2 text-xs font-semibold text-[#3F572B]';
+            };
+
+            const insertTagIntoLoveStory = (tag) => {
+                if (!storyTextarea) return;
+                const start = storyTextarea.selectionStart ?? storyTextarea.value.length;
+                const end = storyTextarea.selectionEnd ?? storyTextarea.value.length;
+                const before = storyTextarea.value.slice(0, start);
+                const after = storyTextarea.value.slice(end);
+                const prefix = before.length > 0 && !before.endsWith('\n') ? '\n\n' : '';
+                const suffix = after.length > 0 && !after.startsWith('\n') ? '\n\n' : '\n';
+                const insertion = `${prefix}${tag}${suffix}`;
+                storyTextarea.value = before + insertion + after;
+                const newPos = before.length + insertion.length;
+                storyTextarea.focus();
+                storyTextarea.setSelectionRange(newPos, newPos);
+                showStoryFeedback(`Tag ${tag} disisipkan ke teks Love Story! Jangan lupa klik "Simpan Perubahan" untuk menyimpan teks.`);
+            };
+
+            const renderStoryPhotos = () => {
+                if (!storyPhotosGrid) return;
+                if (storyPhotoCount) {
+                    storyPhotoCount.textContent = `${storyPhotos.length} Foto`;
+                }
+                storyPhotosGrid.innerHTML = '';
+
+                if (storyPhotos.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.className = 'sm:col-span-2 rounded-xl border border-dashed border-crimson/20 bg-[#FAF5E6]/60 p-3.5 text-center text-xs text-rose-ink';
+                    empty.textContent = 'Belum ada foto Love Story. Pilih file di atas lalu klik "⬆ Unggah Foto".';
+                    storyPhotosGrid.appendChild(empty);
+                    return;
+                }
+
+                storyPhotos.forEach((photo) => {
+                    const card = document.createElement('div');
+                    card.className = 'flex items-start gap-3 rounded-xl border border-crimson/12 bg-[#FAF5E6]/65 p-2.5';
+
+                    const thumbWrap = document.createElement('div');
+                    thumbWrap.className = 'flex h-18 w-18 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-crimson/15 bg-white p-0.5';
+
+                    const img = document.createElement('img');
+                    img.src = photo.url;
+                    img.alt = photo.caption || photo.tag;
+                    img.className = 'max-h-full max-w-full rounded-sm object-contain';
+                    thumbWrap.appendChild(img);
+
+                    const body = document.createElement('div');
+                    body.className = 'min-w-0 flex-1 space-y-1.5';
+
+                    const topRow = document.createElement('div');
+                    topRow.className = 'flex flex-wrap items-center gap-1.5';
+
+                    const tagPill = document.createElement('span');
+                    tagPill.className = 'rounded-full bg-crimson/10 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson';
+                    tagPill.textContent = photo.tag;
+                    topRow.appendChild(tagPill);
+
+                    const oriPill = document.createElement('span');
+                    oriPill.className = 'rounded-full bg-gold/18 px-2 py-0.5 text-[10px] font-semibold text-gold-ink capitalize';
+                    oriPill.textContent = photo.orientation || 'auto';
+                    topRow.appendChild(oriPill);
+
+                    const captionEl = document.createElement('p');
+                    captionEl.className = 'truncate text-xs text-rose-ink';
+                    captionEl.textContent = photo.caption || 'Tanpa keterangan';
+
+                    const btnRow = document.createElement('div');
+                    btnRow.className = 'flex flex-wrap items-center gap-1.5';
+
+                    const insertBtn = document.createElement('button');
+                    insertBtn.type = 'button';
+                    insertBtn.className = 'cursor-pointer rounded-full bg-crimson px-2.5 py-1 text-[11px] font-semibold text-paper transition hover:bg-crimson-soft';
+                    insertBtn.textContent = '+ Sisipkan ke Teks';
+                    insertBtn.addEventListener('click', () => insertTagIntoLoveStory(photo.tag));
+
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.type = 'button';
+                    deleteBtn.className = 'cursor-pointer rounded-full border border-crimson/25 bg-white px-2.5 py-1 text-[11px] font-semibold text-crimson transition hover:bg-crimson hover:text-paper';
+                    deleteBtn.textContent = 'Hapus';
+                    deleteBtn.addEventListener('click', async () => {
+                        if (!confirm(`Hapus foto ${photo.tag} dari Love Story?`)) return;
+                        deleteBtn.disabled = true;
+                        try {
+                            const res = await fetch(photo.delete_url, {
+                                method: 'DELETE',
+                                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': pageCsrf },
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data.message || 'Gagal menghapus foto.');
+                            storyPhotos = data.photos || [];
+                            if (data.deleted_tag && storyTextarea) {
+                                storyTextarea.value = storyTextarea.value.replaceAll(data.deleted_tag, '').replace(/\n{3,}/g, '\n\n').trim();
+                            }
+                            renderStoryPhotos();
+                            showStoryFeedback(data.message);
+                        } catch (err) {
+                            showStoryFeedback(err.message || 'Gagal menghapus foto.', true);
+                        } finally {
+                            deleteBtn.disabled = false;
+                        }
+                    });
+
+                    btnRow.append(insertBtn, deleteBtn);
+                    body.append(topRow, captionEl, btnRow);
+                    card.append(thumbWrap, body);
+                    storyPhotosGrid.appendChild(card);
+                });
+            };
+
+            storyPhotoUploadBtn?.addEventListener('click', async () => {
+                const file = storyPhotoFile?.files?.[0];
+                if (!file) {
+                    showStoryFeedback('Pilih file foto terlebih dahulu sebelum mengunggah.', true);
+                    return;
+                }
+                storyPhotoUploadBtn.disabled = true;
+                storyPhotoUploadBtn.textContent = 'Mengunggah...';
+                try {
+                    const formData = new FormData();
+                    formData.append('photo_file', file);
+                    formData.append('caption', storyPhotoCaption?.value || '');
+
+                    const res = await fetch(storyPhotoUploadBtn.dataset.uploadUrl, {
+                        method: 'POST',
+                        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': pageCsrf },
+                        body: formData,
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        const errMsg = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Gagal mengunggah foto.');
+                        showStoryFeedback(errMsg, true);
+                        return;
+                    }
+                    storyPhotos = data.photos || [];
+                    renderStoryPhotos();
+                    if (storyPhotoFile) storyPhotoFile.value = '';
+                    if (storyPhotoCaption) storyPhotoCaption.value = '';
+                    showStoryFeedback(data.message);
+                } catch {
+                    showStoryFeedback('Kendala koneksi saat mengunggah foto Love Story.', true);
+                } finally {
+                    storyPhotoUploadBtn.disabled = false;
+                    storyPhotoUploadBtn.textContent = '⬆ Unggah Foto';
+                }
+            });
+
+            renderStoryPhotos();
 
             // Dynamic Gallery Photo Repeater (Add, Remove, Reorder, Live Orientation Detection)
             const galleryContainer = document.getElementById('gallery-rows-container');

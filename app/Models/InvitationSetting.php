@@ -38,6 +38,7 @@ class InvitationSetting extends Model
         'music_path',
         'love_story_title',
         'love_story_text',
+        'love_story_photos',
         'love_stories',
         'event_date',
         'event_start_time',
@@ -70,6 +71,7 @@ class InvitationSetting extends Model
             'gifts' => 'array',
             'gallery' => 'array',
             'love_stories' => 'array',
+            'love_story_photos' => 'array',
         ];
     }
 
@@ -101,6 +103,7 @@ class InvitationSetting extends Model
             'music_path' => null,
             'love_story_title' => 'Our Love Story',
             'love_story_text' => "Berawal dari sebuah pertemuan sederhana yang tak pernah kami duga sebelumnya, obrolan ringan perlahan berubah menjadi rasa nyaman yang selalu ingin kami jaga.\n\nWaktu berjalan membawa kami melewati banyak cerita — tawa kecil di hari biasa, saling menguatkan di saat sulit, hingga akhirnya menyadari bahwa rumah terbaik adalah saat pulang ke satu sama lain.\n\nDengan penuh rasa syukur, kini kami melangkah menuju babak baru kehidupan bersama. Terima kasih telah menjadi bagian dari doa dan kebahagiaan kami.",
+            'love_story_photos' => [],
             'love_stories' => null,
             'event_date' => '2026-06-21',
             'event_start_time' => '16:00',
@@ -131,6 +134,106 @@ class InvitationSetting extends Model
             'share_image_path' => null,
             'share_description' => null,
         ];
+    }
+
+    /**
+     * Normalize uploaded inline Love Story photos with their insertion tag ([foto:1], [foto:2], ...).
+     *
+     * @return list<array{id: string, number: int, tag: string, path: string, url: string, caption: string, orientation: string, delete_url: string}>
+     */
+    public function normalizedLoveStoryPhotos(): array
+    {
+        $stored = is_array($this->love_story_photos) ? $this->love_story_photos : [];
+        $result = [];
+
+        foreach (array_values($stored) as $index => $item) {
+            if (! is_array($item) || empty($item['path']) || ! is_string($item['path'])) {
+                continue;
+            }
+
+            $id = isset($item['id']) && is_string($item['id']) && trim($item['id']) !== ''
+                ? trim($item['id'])
+                : 'story-'.($index + 1);
+            $number = isset($item['number']) && is_numeric($item['number']) && (int) $item['number'] > 0
+                ? (int) $item['number']
+                : ($index + 1);
+            $path = trim($item['path']);
+            $caption = isset($item['caption']) && is_string($item['caption'])
+                ? trim($item['caption'])
+                : '';
+
+            $result[] = [
+                'id' => $id,
+                'number' => $number,
+                'tag' => "[foto:{$number}]",
+                'path' => $path,
+                'url' => self::resolveMediaUrl($path, ''),
+                'caption' => $caption,
+                'orientation' => self::detectImageOrientation($path, ''),
+                'delete_url' => route('admin.invitation.love-story.photos.destroy', ['photoId' => $id]),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Parse love_story_text and inline [foto:N] tags into ordered text & photo rendering blocks.
+     * Any uploaded photo not explicitly tagged in the text is appended neatly at the end.
+     *
+     * @return list<array{type: string, content?: string, photo?: array<string, mixed>}>
+     */
+    public function loveStoryBlocks(): array
+    {
+        $text = $this->love_story_text !== null && trim($this->love_story_text) !== ''
+            ? trim($this->love_story_text)
+            : (string) self::defaultAttributes()['love_story_text'];
+
+        $photos = $this->normalizedLoveStoryPhotos();
+        $photosByNumber = [];
+
+        foreach ($photos as $photo) {
+            $photosByNumber[$photo['number']] = $photo;
+        }
+
+        $usedNumbers = [];
+        $blocks = [];
+        $parts = preg_split('/(\[foto:\d+\])/i', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+
+        foreach ($parts as $part) {
+            if (preg_match('/^\[foto:(\d+)\]$/i', $part, $matches) === 1) {
+                $num = (int) $matches[1];
+                if (isset($photosByNumber[$num])) {
+                    $blocks[] = [
+                        'type' => 'photo',
+                        'photo' => $photosByNumber[$num],
+                    ];
+                    $usedNumbers[$num] = true;
+                }
+
+                continue;
+            }
+
+            $cleanSegment = trim($part);
+            if ($cleanSegment !== '') {
+                $blocks[] = [
+                    'type' => 'text',
+                    'content' => $cleanSegment,
+                ];
+            }
+        }
+
+        // Automatically display any uploaded Love Story photo not yet tagged in the text
+        foreach ($photos as $photo) {
+            if (! isset($usedNumbers[$photo['number']])) {
+                $blocks[] = [
+                    'type' => 'photo',
+                    'photo' => $photo,
+                ];
+            }
+        }
+
+        return $blocks;
     }
 
     /**
@@ -626,6 +729,8 @@ class InvitationSetting extends Model
                 'text' => $this->love_story_text !== null && trim($this->love_story_text) !== ''
                     ? trim($this->love_story_text)
                     : (string) self::defaultAttributes()['love_story_text'],
+                'photos' => $this->normalizedLoveStoryPhotos(),
+                'blocks' => $this->loveStoryBlocks(),
             ],
             'music' => [
                 'url' => $this->music_path !== null && trim($this->music_path) !== ''
