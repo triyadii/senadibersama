@@ -29,6 +29,9 @@ class LoveStoryPhotoTest extends TestCase
         $this->postJson(route('admin.invitation.love-story.photos.store'), [])
             ->assertUnauthorized();
 
+        $this->patchJson(route('admin.invitation.love-story.photos.update', ['photoId' => 'story-1']), [])
+            ->assertUnauthorized();
+
         $this->deleteJson(route('admin.invitation.love-story.photos.destroy', ['photoId' => 'story-1']))
             ->assertUnauthorized();
     }
@@ -101,5 +104,80 @@ class LoveStoryPhotoTest extends TestCase
         $publicResponse->assertOk();
         $publicResponse->assertSee('data-story-photo-tag="[foto:1]"', false);
         $publicResponse->assertSee('Momen Lamaran');
+    }
+
+    public function test_love_story_supports_bold_formatting_and_side_by_side_photo_rows(): void
+    {
+        Storage::fake('public');
+
+        $this->withSession([
+            EnsureAdminAuthenticated::SESSION_KEY => EnsureAdminAuthenticated::currentSignature(),
+        ]);
+
+        $this->postJson(route('admin.invitation.love-story.photos.store'), [
+            'photo_file' => UploadedFile::fake()->image('satu.jpg', 800, 1000),
+            'caption' => 'Foto Satu',
+        ])->assertCreated();
+
+        $this->postJson(route('admin.invitation.love-story.photos.store'), [
+            'photo_file' => UploadedFile::fake()->image('dua.jpg', 1000, 800),
+            'caption' => 'Foto Dua',
+        ])->assertCreated();
+
+        $payload = array_merge(InvitationSetting::defaultAttributes(), [
+            'event_date' => '2026-06-21',
+            'love_story_title' => 'Our Love Story',
+            'love_story_text' => "Awal **cerita kita** bersama *selamanya*.\n\n[foto:1][foto:2]\n\nMenuju <strong>seNADIbersama</strong> <script>alert(1)</script>.",
+        ]);
+
+        $this->put(route('admin.invitation.update'), $payload)
+            ->assertRedirect(route('admin.invitation.index'));
+
+        $publicResponse = $this->get(route('invitation.show'));
+        $publicResponse->assertOk();
+        $publicResponse->assertSee('data-story-photo-row', false);
+        $publicResponse->assertSee('data-story-photo-tag="[foto:1]"', false);
+        $publicResponse->assertSee('data-story-photo-tag="[foto:2]"', false);
+        $publicResponse->assertSee('<strong class="font-bold text-crimson">cerita kita</strong>', false);
+        $publicResponse->assertSee('<strong class="font-bold text-crimson">selamanya</strong>', false);
+        $publicResponse->assertSee('<strong class="font-bold text-crimson">seNADIbersama</strong>', false);
+        $publicResponse->assertDontSee('<script>alert(1)</script>', false);
+        $publicResponse->assertSee('Great+Vibes', false);
+        $publicResponse->assertSee('font-couple', false);
+    }
+
+    public function test_admin_can_update_top_text_font_and_size_above_love_story_photo(): void
+    {
+        Storage::fake('public');
+
+        $this->withSession([
+            EnsureAdminAuthenticated::SESSION_KEY => EnsureAdminAuthenticated::currentSignature(),
+        ]);
+
+        $upload = $this->postJson(route('admin.invitation.love-story.photos.store'), [
+            'photo_file' => UploadedFile::fake()->image('dm.jpg', 1000, 900),
+            'caption' => '',
+        ])->assertCreated();
+
+        $photoId = $upload->json('photo.id');
+
+        $updateResponse = $this->patchJson(route('admin.invitation.love-story.photos.update', ['photoId' => $photoId]), [
+            'top_text' => 'Lanjut ke **DM** hehe',
+            'top_font' => 'sans',
+            'top_size' => 'xs',
+            'caption' => 'DM Pertama',
+        ]);
+
+        $updateResponse->assertOk();
+        $updateResponse->assertJsonPath('photo.top_text', 'Lanjut ke **DM** hehe');
+        $updateResponse->assertJsonPath('photo.top_font', 'sans');
+        $updateResponse->assertJsonPath('photo.top_size', 'xs');
+        $updateResponse->assertJsonPath('photo.caption', 'DM Pertama');
+
+        $publicResponse = $this->get(route('invitation.show'));
+        $publicResponse->assertOk();
+        $publicResponse->assertSee('data-story-photo-top-text="[foto:1]"', false);
+        $publicResponse->assertSee('Lanjut ke <strong class="font-bold text-crimson">DM</strong> hehe', false);
+        $publicResponse->assertSee('font-sans text-[0.72rem]', false);
     }
 }

@@ -33,7 +33,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Homemade+Apple&family=Patrick+Hand&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Homemade+Apple&family=Patrick+Hand&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -422,7 +422,7 @@
                 >
                     <div class="rounded-2xl border border-crimson/15 bg-paper/92 px-5 py-3 shadow-sm backdrop-blur-xs">
                         <p class="text-[11px] tracking-[0.2em] text-gold-ink uppercase">The Bride</p>
-                        <h3 class="mt-1 font-script text-2xl text-crimson sm:text-[1.65rem]">
+                        <h3 class="mt-0.5 font-couple text-[2.15rem] leading-[1.2] text-crimson sm:text-[2.35rem]">
                             {{ $invitation['couple']['bride']['full_name'] }}
                         </h3>
                         <p class="mt-1 text-xs leading-snug text-rose-ink">
@@ -439,7 +439,7 @@
                 >
                     <div class="rounded-2xl border border-crimson/15 bg-paper/92 px-5 py-3 shadow-sm backdrop-blur-xs">
                         <p class="text-[11px] tracking-[0.2em] text-gold-ink uppercase">The Groom</p>
-                        <h3 class="mt-1 font-script text-2xl text-crimson sm:text-[1.65rem]">
+                        <h3 class="mt-0.5 font-couple text-[2.15rem] leading-[1.2] text-crimson sm:text-[2.35rem]">
                             {{ $invitation['couple']['groom']['full_name'] }}
                         </h3>
                         <p class="mt-1 text-xs leading-snug text-rose-ink">
@@ -503,8 +503,60 @@
                     class="stagger-2 paper-scroll relative z-10 mt-4 max-h-[60dvh] w-full max-w-[355px] space-y-4 overflow-y-auto px-2 py-2"
                 >
                     @foreach ($invitation['love_story']['blocks'] as $block)
-                        @if ($block['type'] === 'photo' && isset($block['photo']))
+                        @if ($block['type'] === 'photo_row' && ! empty($block['photos']))
+                            @php($rowPhotos = $block['photos'])
+                            @php($gridClass = count($rowPhotos) === 3 ? 'grid-cols-3 gap-2' : 'grid-cols-2 gap-2.5')
+                            <div
+                                data-story-photo-row
+                                class="my-3 grid w-full {{ $gridClass }} items-end"
+                            >
+                                @foreach ($rowPhotos as $storyPhoto)
+                                    <figure class="relative flex flex-col items-center">
+                                        @if (! empty($storyPhoto['top_text_html']))
+                                            <p
+                                                data-story-photo-top-text="{{ $storyPhoto['tag'] }}"
+                                                class="mb-2 max-w-full whitespace-pre-line px-1 text-center text-rose-ink {{ $storyPhoto['top_text_class'] }}"
+                                            >{!! $storyPhoto['top_text_html'] !!}</p>
+                                        @endif
+
+                                        {{-- Cute Pastel Washi Tape Accent on Top --}}
+                                        <span
+                                            aria-hidden="true"
+                                            class="pointer-events-none relative z-20 -mb-2 h-3 w-10 rounded-xs bg-blush/55 shadow-2xs"
+                                            style="transform: rotate({{ $loop->even ? '3deg' : '-3deg' }});"
+                                        ></span>
+
+                                        <button
+                                            type="button"
+                                            data-lightbox-src="{{ $storyPhoto['url'] }}"
+                                            data-lightbox-caption="{{ $storyPhoto['caption'] !== '' ? $storyPhoto['caption'] : $invitation['love_story']['title'] }}"
+                                            data-story-photo-tag="{{ $storyPhoto['tag'] }}"
+                                            class="gallery-frame-btn relative z-10 flex w-full cursor-pointer flex-col items-center rounded-md border border-crimson/15 bg-white p-1.5 pb-2 shadow-md"
+                                            style="transform: rotate({{ $loop->even ? '1.2deg' : '-1.2deg' }});"
+                                        >
+                                            <img
+                                                src="{{ $storyPhoto['url'] }}"
+                                                alt="{{ $storyPhoto['caption'] !== '' ? $storyPhoto['caption'] : 'Foto Love Story' }}"
+                                                class="mx-auto block max-h-[185px] w-full rounded-[3px] object-contain"
+                                            >
+                                            @if ($storyPhoto['caption'] !== '')
+                                                <span class="mt-1 block font-hand text-sm leading-tight text-crimson/90">
+                                                    {{ $storyPhoto['caption'] }}
+                                                </span>
+                                            @endif
+                                        </button>
+                                    </figure>
+                                @endforeach
+                            </div>
+                        @elseif ($block['type'] === 'photo' && isset($block['photo']))
                             <figure class="relative mx-auto my-3 flex flex-col items-center">
+                                @if (! empty($block['photo']['top_text_html']))
+                                    <p
+                                        data-story-photo-top-text="{{ $block['photo']['tag'] }}"
+                                        class="mb-2 max-w-[270px] whitespace-pre-line px-1 text-center text-rose-ink {{ $block['photo']['top_text_class'] }}"
+                                    >{!! $block['photo']['top_text_html'] !!}</p>
+                                @endif
+
                                 {{-- Cute Pastel Washi Tape Accent on Top --}}
                                 <span
                                     aria-hidden="true"
@@ -533,7 +585,7 @@
                                 </button>
                             </figure>
                         @elseif ($block['type'] === 'text' && ! empty($block['content']))
-                            <div class="whitespace-pre-line font-hand text-[1.32rem] leading-[1.65] text-rose-ink sm:text-[1.4rem]">{{ $block['content'] }}</div>
+                            <div class="whitespace-pre-line font-hand text-[1.32rem] leading-[1.65] text-rose-ink sm:text-[1.4rem]">{!! $block['html'] ?? e($block['content']) !!}</div>
                         @endif
                     @endforeach
 

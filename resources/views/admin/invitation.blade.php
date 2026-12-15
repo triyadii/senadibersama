@@ -8,7 +8,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Homemade+Apple&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Great+Vibes&family=Homemade+Apple&family=Instrument+Sans:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -378,15 +378,29 @@
                             </div>
 
                             <div>
-                                <label for="love_story_text" class="block text-xs font-semibold text-[#5C343E]">Isi Teks Love Story</label>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <label for="love_story_text" class="block text-xs font-semibold text-[#5C343E]">Isi Teks Love Story</label>
+                                    <button
+                                        id="btn-story-bold"
+                                        type="button"
+                                        title="Tebalkan teks terpilih (Ctrl+B)"
+                                        class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-crimson/25 bg-white px-3 py-1 text-[11px] font-bold text-crimson shadow-2xs transition hover:bg-crimson hover:text-paper"
+                                    >
+                                        <span class="font-extrabold">B</span>
+                                        <span class="font-semibold">Tebal (Bold)</span>
+                                    </button>
+                                </div>
                                 <textarea
                                     id="love_story_text"
                                     name="love_story_text"
                                     rows="8"
-                                    placeholder="Tulis kisah perjalanan cinta kalian di sini... Gunakan tag [foto:1], [foto:2] di antara paragraf untuk menyisipkan foto."
-                                    class="mt-1 w-full rounded-2xl border border-crimson/20 bg-white px-3.5 py-3 text-sm leading-relaxed focus:border-crimson focus:outline-none"
+                                    placeholder="Tulis kisah perjalanan cinta kalian di sini... Gunakan **kalimat tebal** untuk bold, dan [foto:1] [foto:2] agar foto tampil sebaris/berdampingan."
+                                    class="mt-1.5 w-full rounded-2xl border border-crimson/20 bg-white px-3.5 py-3 text-sm leading-relaxed focus:border-crimson focus:outline-none"
                                 >{{ old('love_story_text', $invitation['love_story']['text']) }}</textarea>
-                                <p class="mt-1 text-[11px] text-rose-ink/75">Letakkan kursor di posisi yang diinginkan lalu klik <strong>+ Sisipkan ke Teks</strong> pada foto di bawah. Foto yang belum disisipkan ke teks otomatis tampil rapi di bagian akhir Love Story.</p>
+                                <p class="mt-1 text-[11px] leading-relaxed text-rose-ink/80">
+                                    Blok kalimat lalu klik <strong>B Tebal (Bold)</strong> (<code>Ctrl+B</code>), atau tulis <code>**kalimat**</code> / <code>*kalimat*</code> / <code>&lt;strong&gt;kalimat&lt;/strong&gt;</code>.
+                                    Untuk foto <strong>sebaris/berdampingan</strong>, letakkan tag berurutan seperti <code>[foto:1] [foto:2]</code> atau klik <strong>+ Sebaris</strong> pada foto di bawah.
+                                </p>
                             </div>
 
                             {{-- Inline AJAX Love Story Photo Manager --}}
@@ -1066,6 +1080,7 @@
             // INLINE LOVE STORY PHOTO UPLOADER & CURSOR TAG INSERTER (AJAX)
             // =================================================================
             const storyTextarea = document.getElementById('love_story_text');
+            const storyBoldBtn = document.getElementById('btn-story-bold');
             const storyPhotoFile = document.getElementById('story_photo_file');
             const storyPhotoCaption = document.getElementById('story_photo_caption');
             const storyPhotoUploadBtn = document.getElementById('btn-upload-story-photo');
@@ -1075,6 +1090,40 @@
             const pageCsrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
             let storyPhotos = @json($invitation['love_story']['photos']);
+            const storyTopFontOptions = @json($storyTopFontOptions);
+            const storyTopSizeOptions = @json($storyTopSizeOptions);
+
+            const resolveTopTextPreviewClass = (font, size) => {
+                const map = {
+                    sans: {
+                        xs: 'font-sans text-[0.72rem] leading-tight',
+                        sm: 'font-sans text-[0.84rem] leading-tight',
+                        md: 'font-sans text-[0.95rem] leading-snug',
+                    },
+                    serif: {
+                        xs: 'font-serif italic text-[0.78rem] leading-tight',
+                        sm: 'font-serif italic text-[0.9rem] leading-tight',
+                        md: 'font-serif italic text-[1.04rem] leading-snug',
+                    },
+                    couple: {
+                        xs: 'font-couple text-[1.15rem] leading-tight',
+                        sm: 'font-couple text-[1.35rem] leading-tight',
+                        md: 'font-couple text-[1.58rem] leading-tight',
+                    },
+                    script: {
+                        xs: 'font-script text-[0.68rem] leading-relaxed',
+                        sm: 'font-script text-[0.78rem] leading-relaxed',
+                        md: 'font-script text-[0.9rem] leading-relaxed',
+                    },
+                    hand: {
+                        xs: 'font-hand text-[0.95rem] leading-tight',
+                        sm: 'font-hand text-[1.1rem] leading-tight',
+                        md: 'font-hand text-[1.26rem] leading-snug',
+                    },
+                };
+                const fontGroup = map[font] || map.hand;
+                return fontGroup[size] || fontGroup.sm;
+            };
 
             const showStoryFeedback = (message, isError = false) => {
                 if (!storyPhotoFeedback) return;
@@ -1083,6 +1132,51 @@
                     ? 'mt-2.5 rounded-xl border border-crimson/30 bg-[#FDF0F3] px-3.5 py-2 text-xs font-semibold text-crimson'
                     : 'mt-2.5 rounded-xl border border-sage/40 bg-[#EDF3E6] px-3.5 py-2 text-xs font-semibold text-[#3F572B]';
             };
+
+            const applyBoldToLoveStory = () => {
+                if (!storyTextarea) return;
+                const value = storyTextarea.value;
+                const start = storyTextarea.selectionStart ?? value.length;
+                const end = storyTextarea.selectionEnd ?? value.length;
+                const selected = value.slice(start, end);
+
+                if (selected.length === 0) {
+                    const placeholder = 'teks tebal';
+                    const insertion = `**${placeholder}**`;
+                    storyTextarea.value = value.slice(0, start) + insertion + value.slice(end);
+                    storyTextarea.focus();
+                    storyTextarea.setSelectionRange(start + 2, start + 2 + placeholder.length);
+                    return;
+                }
+
+                if (selected.startsWith('**') && selected.endsWith('**') && selected.length > 4) {
+                    const unwrapped = selected.slice(2, -2);
+                    storyTextarea.value = value.slice(0, start) + unwrapped + value.slice(end);
+                    storyTextarea.focus();
+                    storyTextarea.setSelectionRange(start, start + unwrapped.length);
+                    return;
+                }
+
+                if (start >= 2 && value.slice(start - 2, start) === '**' && value.slice(end, end + 2) === '**') {
+                    storyTextarea.value = value.slice(0, start - 2) + selected + value.slice(end + 2);
+                    storyTextarea.focus();
+                    storyTextarea.setSelectionRange(start - 2, end - 2);
+                    return;
+                }
+
+                const wrapped = `**${selected}**`;
+                storyTextarea.value = value.slice(0, start) + wrapped + value.slice(end);
+                storyTextarea.focus();
+                storyTextarea.setSelectionRange(start + 2, start + 2 + selected.length);
+            };
+
+            storyBoldBtn?.addEventListener('click', applyBoldToLoveStory);
+            storyTextarea?.addEventListener('keydown', (event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+                    event.preventDefault();
+                    applyBoldToLoveStory();
+                }
+            });
 
             const insertTagIntoLoveStory = (tag) => {
                 if (!storyTextarea) return;
@@ -1098,6 +1192,32 @@
                 storyTextarea.focus();
                 storyTextarea.setSelectionRange(newPos, newPos);
                 showStoryFeedback(`Tag ${tag} disisipkan ke teks Love Story! Jangan lupa klik "Simpan Perubahan" untuk menyimpan teks.`);
+            };
+
+            const insertTagInlineIntoLoveStory = (tag) => {
+                if (!storyTextarea) return;
+                const start = storyTextarea.selectionStart ?? storyTextarea.value.length;
+                const end = storyTextarea.selectionEnd ?? storyTextarea.value.length;
+                let before = storyTextarea.value.slice(0, start);
+                const after = storyTextarea.value.slice(end);
+
+                const trimmedBefore = before.replace(/[ \t\r\n]+$/, '');
+                if (/\[foto:\d+\]$/i.test(trimmedBefore)) {
+                    before = trimmedBefore;
+                    const insertion = ` ${tag}`;
+                    storyTextarea.value = before + insertion + after;
+                    const newPos = before.length + insertion.length;
+                    storyTextarea.focus();
+                    storyTextarea.setSelectionRange(newPos, newPos);
+                } else {
+                    const needsSpace = before.length > 0 && !/\s$/.test(before);
+                    const insertion = `${needsSpace ? ' ' : ''}${tag}`;
+                    storyTextarea.value = before + insertion + after;
+                    const newPos = before.length + insertion.length;
+                    storyTextarea.focus();
+                    storyTextarea.setSelectionRange(newPos, newPos);
+                }
+                showStoryFeedback(`Tag ${tag} disisipkan sebaris! Foto yang berurutan tampil berdampingan. Klik "Simpan Perubahan" untuk menerapkan.`);
             };
 
             const renderStoryPhotos = () => {
@@ -1117,7 +1237,10 @@
 
                 storyPhotos.forEach((photo) => {
                     const card = document.createElement('div');
-                    card.className = 'flex items-start gap-3 rounded-xl border border-crimson/12 bg-[#FAF5E6]/65 p-2.5';
+                    card.className = 'flex flex-col gap-2.5 rounded-xl border border-crimson/12 bg-[#FAF5E6]/65 p-3';
+
+                    const headRow = document.createElement('div');
+                    headRow.className = 'flex items-start gap-3';
 
                     const thumbWrap = document.createElement('div');
                     thumbWrap.className = 'flex h-18 w-18 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-crimson/15 bg-white p-0.5';
@@ -1144,18 +1267,21 @@
                     oriPill.textContent = photo.orientation || 'auto';
                     topRow.appendChild(oriPill);
 
-                    const captionEl = document.createElement('p');
-                    captionEl.className = 'truncate text-xs text-rose-ink';
-                    captionEl.textContent = photo.caption || 'Tanpa keterangan';
-
                     const btnRow = document.createElement('div');
                     btnRow.className = 'flex flex-wrap items-center gap-1.5';
 
                     const insertBtn = document.createElement('button');
                     insertBtn.type = 'button';
                     insertBtn.className = 'cursor-pointer rounded-full bg-crimson px-2.5 py-1 text-[11px] font-semibold text-paper transition hover:bg-crimson-soft';
-                    insertBtn.textContent = '+ Sisipkan ke Teks';
+                    insertBtn.textContent = '+ Sisipkan';
                     insertBtn.addEventListener('click', () => insertTagIntoLoveStory(photo.tag));
+
+                    const inlineBtn = document.createElement('button');
+                    inlineBtn.type = 'button';
+                    inlineBtn.title = 'Sisipkan berdampingan dengan foto sebelumnya dalam satu baris';
+                    inlineBtn.className = 'cursor-pointer rounded-full border border-gold/50 bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-gold-ink transition hover:bg-gold hover:text-white';
+                    inlineBtn.textContent = '+ Sebaris';
+                    inlineBtn.addEventListener('click', () => insertTagInlineIntoLoveStory(photo.tag));
 
                     const deleteBtn = document.createElement('button');
                     deleteBtn.type = 'button';
@@ -1184,9 +1310,137 @@
                         }
                     });
 
-                    btnRow.append(insertBtn, deleteBtn);
-                    body.append(topRow, captionEl, btnRow);
-                    card.append(thumbWrap, body);
+                    btnRow.append(insertBtn, inlineBtn, deleteBtn);
+                    body.append(topRow, btnRow);
+                    headRow.append(thumbWrap, body);
+
+                    // Per-photo text & font configuration box (top text above photo + font + size + bottom caption)
+                    const metaBox = document.createElement('div');
+                    metaBox.className = 'space-y-2 border-t border-crimson/10 pt-2.5';
+
+                    const topTextLabel = document.createElement('label');
+                    topTextLabel.className = 'block text-[11px] font-semibold text-[#5C343E]';
+                    topTextLabel.textContent = 'Tulisan di Atas Foto (Opsional, dukung **bold**)';
+
+                    const topTextInput = document.createElement('input');
+                    topTextInput.type = 'text';
+                    topTextInput.maxLength = 160;
+                    topTextInput.value = photo.top_text || '';
+                    topTextInput.placeholder = 'Contoh: Lanjut ke DM nih hehe...';
+                    topTextInput.className = 'mt-1 w-full rounded-lg border border-crimson/20 bg-white px-2.5 py-1.5 text-xs focus:border-crimson focus:outline-none';
+                    topTextLabel.appendChild(topTextInput);
+
+                    const fontGrid = document.createElement('div');
+                    fontGrid.className = 'grid grid-cols-2 gap-1.5';
+
+                    const fontSelect = document.createElement('select');
+                    fontSelect.ariaLabel = 'Pilih jenis font teks atas foto';
+                    fontSelect.className = 'w-full rounded-lg border border-crimson/20 bg-white px-2 py-1 text-[11px] text-[#5C343E] focus:border-crimson focus:outline-none';
+                    Object.entries(storyTopFontOptions).forEach(([key, label]) => {
+                        const opt = document.createElement('option');
+                        opt.value = key;
+                        opt.textContent = label;
+                        if ((photo.top_font || 'hand') === key) opt.selected = true;
+                        fontSelect.appendChild(opt);
+                    });
+
+                    const sizeSelect = document.createElement('select');
+                    sizeSelect.ariaLabel = 'Pilih ukuran font teks atas foto';
+                    sizeSelect.className = 'w-full rounded-lg border border-crimson/20 bg-white px-2 py-1 text-[11px] text-[#5C343E] focus:border-crimson focus:outline-none';
+                    Object.entries(storyTopSizeOptions).forEach(([key, label]) => {
+                        const opt = document.createElement('option');
+                        opt.value = key;
+                        opt.textContent = `Ukuran: ${label}`;
+                        if ((photo.top_size || 'sm') === key) opt.selected = true;
+                        sizeSelect.appendChild(opt);
+                    });
+
+                    fontGrid.append(fontSelect, sizeSelect);
+
+                    const previewBox = document.createElement('div');
+                    previewBox.className = 'rounded-lg border border-dashed border-crimson/15 bg-paper px-2.5 py-1.5 text-center text-rose-ink';
+
+                    const updatePreview = () => {
+                        const raw = topTextInput.value.trim();
+                        if (!raw) {
+                            previewBox.classList.add('hidden');
+                            return;
+                        }
+                        previewBox.classList.remove('hidden');
+                        previewBox.className = `rounded-lg border border-dashed border-crimson/15 bg-paper px-2.5 py-1.5 text-center text-rose-ink ${resolveTopTextPreviewClass(fontSelect.value, sizeSelect.value)}`;
+                        previewBox.textContent = raw.replace(/\*\*(.+?)\*\*/g, '$1').replace(/<\/?(?:strong|b)>/gi, '');
+                    };
+                    topTextInput.addEventListener('input', updatePreview);
+                    fontSelect.addEventListener('change', updatePreview);
+                    sizeSelect.addEventListener('change', updatePreview);
+                    updatePreview();
+
+                    const bottomRow = document.createElement('div');
+                    bottomRow.className = 'flex items-center gap-1.5';
+
+                    const captionInput = document.createElement('input');
+                    captionInput.type = 'text';
+                    captionInput.maxLength = 120;
+                    captionInput.value = photo.caption || '';
+                    captionInput.placeholder = 'Keterangan bawah foto (opsional)...';
+                    captionInput.className = 'min-w-0 flex-1 rounded-lg border border-crimson/20 bg-white px-2.5 py-1 text-[11px] focus:border-crimson focus:outline-none';
+
+                    const saveMetaBtn = document.createElement('button');
+                    saveMetaBtn.type = 'button';
+                    saveMetaBtn.className = 'shrink-0 cursor-pointer rounded-full bg-sage px-3 py-1 text-[11px] font-semibold text-white shadow-2xs transition hover:opacity-90';
+                    saveMetaBtn.textContent = 'Simpan Teks';
+                    saveMetaBtn.addEventListener('click', async () => {
+                        saveMetaBtn.disabled = true;
+                        saveMetaBtn.textContent = 'Menyimpan...';
+                        try {
+                            const res = await fetch(photo.update_url, {
+                                method: 'PATCH',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    Accept: 'application/json',
+                                    'X-CSRF-TOKEN': pageCsrf,
+                                },
+                                body: JSON.stringify({
+                                    top_text: topTextInput.value,
+                                    top_font: fontSelect.value,
+                                    top_size: sizeSelect.value,
+                                    caption: captionInput.value,
+                                }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok) {
+                                const errMsg = data.errors ? Object.values(data.errors).flat()[0] : (data.message || 'Gagal menyimpan pengaturan foto.');
+                                showStoryFeedback(errMsg, true);
+                                return;
+                            }
+                            storyPhotos = data.photos || [];
+                            renderStoryPhotos();
+                            showStoryFeedback(data.message);
+                            const iframe = document.getElementById('live-invitation-iframe');
+                            if (iframe) {
+                                iframe.src = iframe.src;
+                            }
+                        } catch {
+                            showStoryFeedback('Kendala koneksi saat menyimpan teks foto.', true);
+                        } finally {
+                            saveMetaBtn.disabled = false;
+                            saveMetaBtn.textContent = 'Simpan Teks';
+                        }
+                    });
+
+                    bottomRow.append(captionInput, saveMetaBtn);
+                    metaBox.append(topTextLabel, fontGrid, previewBox, bottomRow);
+
+                    [topTextInput, captionInput].forEach((inp) => {
+                        inp.addEventListener('keydown', (event) => {
+                            if (event.key === 'Enter') {
+                                event.preventDefault();
+                                saveMetaBtn.click();
+                            }
+                        });
+                    });
+
+                    card.append(headRow, metaBox);
                     storyPhotosGrid.appendChild(card);
                 });
             };

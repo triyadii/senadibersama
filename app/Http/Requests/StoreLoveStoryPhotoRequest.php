@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\InvitationSetting;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreLoveStoryPhotoRequest extends FormRequest
 {
@@ -25,6 +27,9 @@ class StoreLoveStoryPhotoRequest extends FormRequest
         return [
             'photo_file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'caption' => ['nullable', 'string', 'max:120'],
+            'top_text' => ['nullable', 'string', 'max:160'],
+            'top_font' => ['nullable', 'string', Rule::in(array_keys(InvitationSetting::loveStoryTopFontOptions()))],
+            'top_size' => ['nullable', 'string', Rule::in(array_keys(InvitationSetting::loveStoryTopSizeOptions()))],
         ];
     }
 

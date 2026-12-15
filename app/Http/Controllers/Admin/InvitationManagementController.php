@@ -47,6 +47,8 @@ class InvitationManagementController extends Controller
             'invitation' => $setting->toInvitationArray(),
             'gallerySlots' => $setting->normalizedGallery(),
             'frameOptions' => InvitationSetting::galleryFrameOptions(),
+            'storyTopFontOptions' => InvitationSetting::loveStoryTopFontOptions(),
+            'storyTopSizeOptions' => InvitationSetting::loveStoryTopSizeOptions(),
             'guests' => $guests,
             'guestsPayload' => $guests->map(fn (WeddingGuest $g): array => $g->toAdminPayload($setting))->values()->all(),
             'guestStats' => $guestStats,

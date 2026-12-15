@@ -25,6 +25,7 @@ Route::prefix('admin')->group(function () {
             Route::put('/', [InvitationManagementController::class, 'update'])->name('update');
             Route::delete('/media/{slot}', [InvitationManagementController::class, 'resetMedia'])->name('media.reset');
             Route::post('/love-story/photos', [LoveStoryPhotoController::class, 'store'])->name('love-story.photos.store');
+            Route::patch('/love-story/photos/{photoId}', [LoveStoryPhotoController::class, 'update'])->name('love-story.photos.update');
             Route::delete('/love-story/photos/{photoId}', [LoveStoryPhotoController::class, 'destroy'])->name('love-story.photos.destroy');
             Route::get('/guests/template', [InvitationManagementController::class, 'downloadGuestTemplate'])->name('guests.template');
             Route::post('/guests/import', [InvitationManagementController::class, 'importGuests'])->name('guests.import');

@@ -137,13 +137,79 @@ class InvitationSetting extends Model
     }
 
     /**
+     * Available font options for optional text placed above Love Story photos.
+     *
+     * @return array<string, string>
+     */
+    public static function loveStoryTopFontOptions(): array
+    {
+        return [
+            'hand' => 'Caveat (Tulisan Tangan)',
+            'sans' => 'Patrick Hand (Rapi & Jelas)',
+            'serif' => 'Cormorant Garamond (Serif Elegan)',
+            'couple' => 'Great Vibes (Kaligrafi)',
+            'script' => 'Homemade Apple (Script)',
+        ];
+    }
+
+    /**
+     * Available size presets for optional text placed above Love Story photos.
+     *
+     * @return array<string, string>
+     */
+    public static function loveStoryTopSizeOptions(): array
+    {
+        return [
+            'xs' => 'Sangat Kecil',
+            'sm' => 'Kecil',
+            'md' => 'Sedang',
+        ];
+    }
+
+    /**
+     * Resolve calibrated Tailwind font and size classes for text above a Love Story photo.
+     */
+    public static function resolveLoveStoryTopTextClass(string $font, string $size): string
+    {
+        return match ($font) {
+            'sans' => match ($size) {
+                'xs' => 'font-sans text-[0.72rem] leading-tight',
+                'md' => 'font-sans text-[0.95rem] leading-snug',
+                default => 'font-sans text-[0.84rem] leading-tight',
+            },
+            'serif' => match ($size) {
+                'xs' => 'font-serif italic text-[0.78rem] leading-tight',
+                'md' => 'font-serif italic text-[1.04rem] leading-snug',
+                default => 'font-serif italic text-[0.9rem] leading-tight',
+            },
+            'couple' => match ($size) {
+                'xs' => 'font-couple text-[1.15rem] leading-tight',
+                'md' => 'font-couple text-[1.58rem] leading-tight',
+                default => 'font-couple text-[1.35rem] leading-tight',
+            },
+            'script' => match ($size) {
+                'xs' => 'font-script text-[0.68rem] leading-relaxed',
+                'md' => 'font-script text-[0.9rem] leading-relaxed',
+                default => 'font-script text-[0.78rem] leading-relaxed',
+            },
+            default => match ($size) {
+                'xs' => 'font-hand text-[0.95rem] leading-tight',
+                'md' => 'font-hand text-[1.26rem] leading-snug',
+                default => 'font-hand text-[1.1rem] leading-tight',
+            },
+        };
+    }
+
+    /**
      * Normalize uploaded inline Love Story photos with their insertion tag ([foto:1], [foto:2], ...).
      *
-     * @return list<array{id: string, number: int, tag: string, path: string, url: string, caption: string, orientation: string, delete_url: string}>
+     * @return list<array{id: string, number: int, tag: string, path: string, url: string, caption: string, top_text: string, top_text_html: string, top_font: string, top_size: string, top_text_class: string, orientation: string, update_url: string, delete_url: string}>
      */
     public function normalizedLoveStoryPhotos(): array
     {
         $stored = is_array($this->love_story_photos) ? $this->love_story_photos : [];
+        $allowedFonts = array_keys(self::loveStoryTopFontOptions());
+        $allowedSizes = array_keys(self::loveStoryTopSizeOptions());
         $result = [];
 
         foreach (array_values($stored) as $index => $item) {
@@ -161,6 +227,15 @@ class InvitationSetting extends Model
             $caption = isset($item['caption']) && is_string($item['caption'])
                 ? trim($item['caption'])
                 : '';
+            $topText = isset($item['top_text']) && is_string($item['top_text'])
+                ? trim($item['top_text'])
+                : '';
+            $topFont = isset($item['top_font']) && is_string($item['top_font']) && in_array($item['top_font'], $allowedFonts, true)
+                ? $item['top_font']
+                : 'hand';
+            $topSize = isset($item['top_size']) && is_string($item['top_size']) && in_array($item['top_size'], $allowedSizes, true)
+                ? $item['top_size']
+                : 'sm';
 
             $result[] = [
                 'id' => $id,
@@ -169,7 +244,13 @@ class InvitationSetting extends Model
                 'path' => $path,
                 'url' => self::resolveMediaUrl($path, ''),
                 'caption' => $caption,
+                'top_text' => $topText,
+                'top_text_html' => $topText !== '' ? self::formatLoveStoryText($topText) : '',
+                'top_font' => $topFont,
+                'top_size' => $topSize,
+                'top_text_class' => self::resolveLoveStoryTopTextClass($topFont, $topSize),
                 'orientation' => self::detectImageOrientation($path, ''),
+                'update_url' => route('admin.invitation.love-story.photos.update', ['photoId' => $id]),
                 'delete_url' => route('admin.invitation.love-story.photos.destroy', ['photoId' => $id]),
             ];
         }
@@ -178,10 +259,41 @@ class InvitationSetting extends Model
     }
 
     /**
+     * Format Love Story text safely while supporting bold markup (**text**, *text*, <strong>text</strong>, <b>text</b>).
+     */
+    public static function formatLoveStoryText(string $text): string
+    {
+        $escaped = e($text);
+
+        $formatted = preg_replace_callback(
+            '/&lt;(strong|b)&gt;(.+?)&lt;\/\1&gt;/isu',
+            static fn (array $matches): string => trim($matches[2]) !== ''
+                ? '<strong class="font-bold text-crimson">'.$matches[2].'</strong>'
+                : $matches[0],
+            $escaped,
+        ) ?? $escaped;
+
+        $formatted = preg_replace_callback(
+            '/\*\*(.+?)\*\*/su',
+            static fn (array $matches): string => trim($matches[1]) !== ''
+                ? '<strong class="font-bold text-crimson">'.$matches[1].'</strong>'
+                : $matches[0],
+            $formatted,
+        ) ?? $formatted;
+
+        return preg_replace(
+            '/(?<!\*)\*(?!\s)([^*\r\n]+?)(?<!\s)\*(?!\*)/u',
+            '<strong class="font-bold text-crimson">$1</strong>',
+            $formatted,
+        ) ?? $formatted;
+    }
+
+    /**
      * Parse love_story_text and inline [foto:N] tags into ordered text & photo rendering blocks.
+     * Consecutive photo tags without text between them are grouped into a side-by-side photo_row block.
      * Any uploaded photo not explicitly tagged in the text is appended neatly at the end.
      *
-     * @return list<array{type: string, content?: string, photo?: array<string, mixed>}>
+     * @return list<array{type: string, content?: string, html?: string, photo?: array<string, mixed>, photos?: list<array<string, mixed>>}>
      */
     public function loveStoryBlocks(): array
     {
@@ -198,16 +310,35 @@ class InvitationSetting extends Model
 
         $usedNumbers = [];
         $blocks = [];
+        $pendingPhotos = [];
+
+        $flushPendingPhotos = static function () use (&$pendingPhotos, &$blocks): void {
+            if ($pendingPhotos === []) {
+                return;
+            }
+
+            if (count($pendingPhotos) === 1) {
+                $blocks[] = [
+                    'type' => 'photo',
+                    'photo' => $pendingPhotos[0],
+                ];
+            } else {
+                $blocks[] = [
+                    'type' => 'photo_row',
+                    'photos' => $pendingPhotos,
+                ];
+            }
+
+            $pendingPhotos = [];
+        };
+
         $parts = preg_split('/(\[foto:\d+\])/i', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
 
         foreach ($parts as $part) {
             if (preg_match('/^\[foto:(\d+)\]$/i', $part, $matches) === 1) {
                 $num = (int) $matches[1];
                 if (isset($photosByNumber[$num])) {
-                    $blocks[] = [
-                        'type' => 'photo',
-                        'photo' => $photosByNumber[$num],
-                    ];
+                    $pendingPhotos[] = $photosByNumber[$num];
                     $usedNumbers[$num] = true;
                 }
 
@@ -216,21 +347,36 @@ class InvitationSetting extends Model
 
             $cleanSegment = trim($part);
             if ($cleanSegment !== '') {
+                $flushPendingPhotos();
                 $blocks[] = [
                     'type' => 'text',
                     'content' => $cleanSegment,
+                    'html' => self::formatLoveStoryText($cleanSegment),
                 ];
             }
         }
 
+        $flushPendingPhotos();
+
         // Automatically display any uploaded Love Story photo not yet tagged in the text
+        $untaggedPhotos = [];
+
         foreach ($photos as $photo) {
             if (! isset($usedNumbers[$photo['number']])) {
-                $blocks[] = [
-                    'type' => 'photo',
-                    'photo' => $photo,
-                ];
+                $untaggedPhotos[] = $photo;
             }
+        }
+
+        if (count($untaggedPhotos) === 1) {
+            $blocks[] = [
+                'type' => 'photo',
+                'photo' => $untaggedPhotos[0],
+            ];
+        } elseif (count($untaggedPhotos) >= 2) {
+            $blocks[] = [
+                'type' => 'photo_row',
+                'photos' => $untaggedPhotos,
+            ];
         }
 
         return $blocks;

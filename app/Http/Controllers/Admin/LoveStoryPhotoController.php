@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreLoveStoryPhotoRequest;
+use App\Http\Requests\UpdateLoveStoryPhotoRequest;
 use App\Models\InvitationSetting;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -40,13 +41,20 @@ class LoveStoryPhotoController extends Controller
 
         $nextNumber = $maxNumber + 1;
         $storedPath = $request->file('photo_file')->store('invitation/stories', 'public');
-        $caption = trim((string) ($request->validated()['caption'] ?? ''));
+        $validated = $request->validated();
+        $caption = trim((string) ($validated['caption'] ?? ''));
+        $topText = trim((string) ($validated['top_text'] ?? ''));
+        $topFont = is_string($validated['top_font'] ?? null) ? $validated['top_font'] : 'hand';
+        $topSize = is_string($validated['top_size'] ?? null) ? $validated['top_size'] : 'sm';
 
         $newItem = [
             'id' => 'story-'.uniqid(),
             'number' => $nextNumber,
             'path' => $storedPath,
             'caption' => $caption,
+            'top_text' => $topText,
+            'top_font' => $topFont,
+            'top_size' => $topSize,
         ];
 
         $existing[] = $newItem;
@@ -63,6 +71,76 @@ class LoveStoryPhotoController extends Controller
                 'photo' => $created,
                 'photos' => $photos,
             ], 201);
+        }
+
+        return redirect()
+            ->route('admin.invitation.index', ['#lovestory'])
+            ->with('status', $message);
+    }
+
+    /**
+     * Update optional top text, font style, font size, and bottom caption for a Love Story photo (AJAX).
+     */
+    public function update(UpdateLoveStoryPhotoRequest $request, string $photoId): JsonResponse|RedirectResponse
+    {
+        $setting = InvitationSetting::current();
+        $existing = is_array($setting->love_story_photos) ? array_values($setting->love_story_photos) : [];
+        $validated = $request->validated();
+
+        $found = false;
+        $updatedTag = null;
+
+        foreach ($existing as $index => $item) {
+            if (! is_array($item) || ($item['id'] ?? null) !== $photoId) {
+                continue;
+            }
+
+            $found = true;
+            $num = isset($item['number']) ? (int) $item['number'] : ($index + 1);
+            $updatedTag = "[foto:{$num}]";
+
+            if (array_key_exists('caption', $validated)) {
+                $existing[$index]['caption'] = trim((string) ($validated['caption'] ?? ''));
+            }
+
+            if (array_key_exists('top_text', $validated)) {
+                $existing[$index]['top_text'] = trim((string) ($validated['top_text'] ?? ''));
+            }
+
+            if (isset($validated['top_font']) && is_string($validated['top_font'])) {
+                $existing[$index]['top_font'] = $validated['top_font'];
+            }
+
+            if (isset($validated['top_size']) && is_string($validated['top_size'])) {
+                $existing[$index]['top_size'] = $validated['top_size'];
+            }
+
+            break;
+        }
+
+        if (! $found) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Foto Love Story tidak ditemukan.'], 404);
+            }
+
+            return redirect()
+                ->route('admin.invitation.index', ['#lovestory'])
+                ->withErrors(['top_text' => 'Foto Love Story tidak ditemukan.']);
+        }
+
+        $setting->update(['love_story_photos' => $existing]);
+        $setting->refresh();
+
+        $photos = $setting->normalizedLoveStoryPhotos();
+        $updatedPhoto = collect($photos)->firstWhere('id', $photoId);
+        $message = "Pengaturan teks & font {$updatedTag} berhasil disimpan!";
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'photo' => $updatedPhoto,
+                'photos' => $photos,
+            ]);
         }
 
         return redirect()
